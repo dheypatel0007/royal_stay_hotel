@@ -10,11 +10,34 @@ import {
 const TOKEN_KEY = 'rsh_token';
 const USER_KEY = 'rsh_user';
 
+const RAW_API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+export function getApiBaseUrl() {
+  return RAW_API_BASE;
+}
+
+export function resolveApiUrl(path) {
+  if (!path) return '';
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return RAW_API_BASE ? `${RAW_API_BASE}${normalized}` : normalized;
+}
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
 }
 
 export function setSession(token, user) {
+  if (!token || !user || typeof user !== 'object') {
+    clearSession();
+    return;
+  }
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
@@ -26,9 +49,20 @@ export function clearSession() {
 
 export function getSavedUser() {
   try {
+    const token = getToken();
     const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!token || !raw) {
+      if (raw && !token) clearSession();
+      return null;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.role) {
+      clearSession();
+      return null;
+    }
+    return parsed;
   } catch {
+    clearSession();
     return null;
   }
 }
@@ -36,6 +70,7 @@ export function getSavedUser() {
 export async function apiFetch(url, options = {}) {
   const token = getToken();
   const isFormData = options.body instanceof FormData;
+  const targetUrl = resolveApiUrl(url);
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -44,9 +79,11 @@ export async function apiFetch(url, options = {}) {
 
   let res;
   try {
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(targetUrl, { ...options, headers });
   } catch {
-    throw new Error('Cannot connect to ROYAL STAY HOTEL server. Please make sure the server is running.');
+    const err = new Error('Cannot connect to ROYAL STAY HOTEL backend server. Please verify the API URL and server status.');
+    err.status = 0;
+    throw err;
   }
   if (res.status === 401 && !url.includes('/api/auth/login')) {
     clearSession();
@@ -54,21 +91,39 @@ export async function apiFetch(url, options = {}) {
   }
 
   const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : await res.text();
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json() : await res.text();
+
+  const looksLikeHtml =
+    !isJson &&
+    typeof data === 'string' &&
+    (contentType.includes('text/html') || /^\s*<!doctype\s+html/i.test(data) || /<html[\s>]/i.test(data));
+
+  if (looksLikeHtml) {
+    const err = new Error(
+      'API request received HTML instead of JSON. Ensure VITE_API_URL is configured to point to the Render backend.'
+    );
+    err.status = res.status || 502;
+    throw err;
+  }
+
   if (!res.ok) {
     const message =
       (data && data.message) ||
-      (typeof data === 'string' && data.trim() && !data.includes('<html') ? data : '') ||
-      (res.status >= 500 ? 'Server unavailable. Please start the backend server (npm start).' : 'Request failed');
-    throw new Error(message);
+      (typeof data === 'string' && data.trim() ? data : '') ||
+      (res.status >= 500 ? 'Backend server unavailable. Please check the Render API service.' : 'Request failed');
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
 
 export function authUrl(path) {
   const token = getToken();
-  const sep = path.includes('?') ? '&' : '?';
-  return `${path}${sep}token=${encodeURIComponent(token)}`;
+  const resolved = resolveApiUrl(path);
+  const sep = resolved.includes('?') ? '&' : '?';
+  return `${resolved}${sep}token=${encodeURIComponent(token)}`;
 }
 
 export function formatMoney(amount, symbol = '₹') {

@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Lock, User, Building2, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { resolveApiUrl } from '../lib/api';
 
 export default function LoginPage() {
   const { login, settings } = useAuth();
+  const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,6 +23,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(username.trim(), password);
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -38,7 +42,7 @@ export default function LoginPage() {
           <div className="relative z-10">
             {settings.logoPath ? (
               <img
-                src={settings.logoPath}
+                src={resolveApiUrl(settings.logoPath)}
                 alt={settings.hotelName || 'Hotel Logo'}
                 className="w-16 h-16 rounded-2xl object-cover bg-white p-1 border-2 border-gold-400/60 shadow-lg mb-5"
               />

@@ -535,4 +535,49 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     const recBackupList = await req('/api/backups', { token: receptionToken });
     assert.equal(recBackupList.status, 403);
   });
+
+  it('7. Verifies role dashboard access, CORS headers, JSON 404 for unknown /api routes & production MongoDB guard', async () => {
+    // All 4 staff roles can fetch /api/auth/me and /api/dashboard
+    for (const [role, tok] of [
+      ['ADMIN', adminToken],
+      ['RECEPTIONIST', receptionToken],
+      ['HOUSEKEEPING', housekeepingToken],
+      ['ACCOUNTANT', accountantToken],
+    ]) {
+      const meRes = await req('/api/auth/me', { token: tok });
+      assert.equal(meRes.status, 200, `${role} /api/auth/me should succeed`);
+      assert.equal(meRes.data.role, role);
+
+      const dashRes = await req('/api/dashboard', { token: tok });
+      assert.equal(dashRes.status, 200, `${role} /api/dashboard should succeed`);
+      assert.ok(dashRes.data.stats && Array.isArray(dashRes.data.rooms));
+    }
+
+    // Unknown /api/* returns JSON 404 (never SPA HTML)
+    const unknownApi = await req('/api/does-not-exist', { token: adminToken });
+    assert.equal(unknownApi.status, 404);
+    assert.match(unknownApi.headers.get('content-type') || '', /application\/json/);
+
+    // CORS allows Vercel origin when CORS_ORIGIN is not restricted
+    const corsRes = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'https://royal-stay-hotel.vercel.app' },
+    });
+    assert.equal(corsRes.status, 200);
+    assert.equal(corsRes.headers.get('access-control-allow-origin'), 'https://royal-stay-hotel.vercel.app');
+
+    // Production DB mode refuses to silently fall back to local JSON without MONGODB_URI
+    const prevEnv = process.env.NODE_ENV;
+    const prevMode = process.env.DB_MODE;
+    const prevUri = process.env.MONGODB_URI;
+    try {
+      process.env.NODE_ENV = 'production';
+      process.env.DB_MODE = 'auto';
+      process.env.MONGODB_URI = '';
+      await assert.rejects(() => connectDatabase(), /MONGODB_URI is required in production/);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      process.env.DB_MODE = prevMode;
+      process.env.MONGODB_URI = prevUri;
+    }
+  });
 });

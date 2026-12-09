@@ -11,7 +11,7 @@ import {
   X,
   FileText,
 } from 'lucide-react';
-import { apiFetch, formatDate, formatDateTime, formatMoney } from '../lib/api';
+import { apiFetch, formatDate, formatDateTime, formatMoney, resolveApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 import { PaginationBar, SortHeader, useTableState } from '../components/Pagination';
@@ -125,7 +125,7 @@ export default function CustomerDocumentVaultPage() {
         apiFetch(`/api/documents/${doc._id}/signed-url`, { method: 'POST', body: JSON.stringify({ download: false }) }),
         apiFetch(`/api/customers/${doc.customerId}`),
       ]);
-      setViewer({ doc, signedUrl: signed.url, customerDetail });
+      setViewer({ doc, signedUrl: resolveApiUrl(signed.url), customerDetail });
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -137,7 +137,7 @@ export default function CustomerDocumentVaultPage() {
         method: 'POST',
         body: JSON.stringify({ download: true }),
       });
-      window.open(signed.url, '_blank', 'noopener,noreferrer');
+      window.open(resolveApiUrl(signed.url), '_blank', 'noopener,noreferrer');
     } catch (err) {
       showToast(err.message, 'error');
     }

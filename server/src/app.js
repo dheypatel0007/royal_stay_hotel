@@ -5,6 +5,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
+const mongoose = require('mongoose');
 
 const authRoutes = require('./routes/auth');
 const dashboardRoutes = require('./routes/dashboard');
@@ -21,11 +22,52 @@ const backupRoutes = require('./routes/backups');
 const exportRoutes = require('./routes/exports');
 const { getDbMode } = require('./db/connection');
 
+function buildCorsOptions() {
+  const configured = [
+    process.env.CORS_ORIGIN,
+    process.env.FRONTEND_URL,
+    process.env.CLIENT_URL,
+  ]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(','))
+    .map((v) => v.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  const allowAllVercel = configured.length === 0;
+  const localOriginPattern = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+  const vercelOriginPattern = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i;
+
+  return {
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.trim().replace(/\/+$/, '');
+      if (configured.includes('*') || configured.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      if (localOriginPattern.test(cleanOrigin)) {
+        return callback(null, true);
+      }
+      if (allowAllVercel && vercelOriginPattern.test(cleanOrigin)) {
+        return callback(null, true);
+      }
+      const err = new Error(`CORS blocked for origin: ${cleanOrigin}`);
+      err.status = 403;
+      return callback(err);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  };
+}
+
 function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
+  const corsOptions = buildCorsOptions();
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  app.use(cors());
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
 
@@ -41,7 +83,14 @@ function createApp() {
   });
 
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', app: 'ROYAL STAY HOTEL RMS', dbMode: getDbMode(), timestamp: new Date().toISOString() });
+    const dbMode = getDbMode();
+    res.json({
+      status: 'ok',
+      app: 'ROYAL STAY HOTEL RMS',
+      dbMode,
+      atlasConnected: dbMode === 'atlas' && mongoose.connection.readyState === 1,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.use('/api/auth/login', loginLimiter);
@@ -59,6 +108,11 @@ function createApp() {
   app.use('/api/backups', backupRoutes);
   app.use('/api/exports', exportRoutes);
 
+  // Never fall through to SPA HTML for unknown API routes
+  app.use('/api', (req, res) => {
+    res.status(404).json({ message: `API endpoint not found: ${req.method} ${req.originalUrl}` });
+  });
+
   // Serve built React app in production if client/dist exists
   const clientDist = path.join(__dirname, '../../client/dist');
   if (fs.existsSync(clientDist)) {
@@ -66,6 +120,10 @@ function createApp() {
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) return next();
       res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  } else {
+    app.get('/', (req, res) => {
+      res.json({ status: 'ok', app: 'ROYAL STAY HOTEL API', health: '/api/health' });
     });
   }
 

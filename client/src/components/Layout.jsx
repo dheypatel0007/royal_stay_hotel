@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   CalendarPlus,
@@ -27,13 +27,14 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { resolveApiUrl } from '../lib/api';
 import { formatDateDDMMYYYY, formatTime12h } from '../lib/istTime';
 import SearchBar from './SearchBar';
 import GlobalSearchModal from './GlobalSearchModal';
 import ChangePasswordModal from './ChangePasswordModal';
 
 const SIDEBAR_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'] },
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'] },
   { to: '/new-booking', label: 'New Booking', icon: CalendarPlus, roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/walk-in', label: 'Walk-in Customer', icon: UserPlus, roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/check-in', label: 'Check-in', icon: LogIn, roles: ['ADMIN', 'RECEPTIONIST'] },
@@ -55,12 +56,17 @@ const SIDEBAR_ITEMS = [
 export default function Layout({ children }) {
   const { user, settings, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState('');
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [nowTick, setNowTick] = useState(() => new Date());
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const t = setInterval(() => setNowTick(new Date()), 30000);
@@ -98,7 +104,7 @@ export default function Layout({ children }) {
         <div className={`px-3.5 py-3.5 border-b border-royal-700/80 flex items-center shrink-0 ${isSlim ? 'justify-center' : 'justify-between gap-2'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             {settings.logoPath ? (
-              <img src={settings.logoPath} alt="Logo" className="w-9 h-9 rounded-lg object-cover border border-gold-400/50 bg-white shrink-0" />
+              <img src={resolveApiUrl(settings.logoPath)} alt="Logo" className="w-9 h-9 rounded-lg object-cover border border-gold-400/50 bg-white shrink-0" />
             ) : (
               <div className="w-9 h-9 rounded-lg bg-gold-500 text-royal-900 font-black flex items-center justify-center text-sm shadow shrink-0">
                 RS
@@ -128,7 +134,7 @@ export default function Layout({ children }) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
+                end={item.to === '/dashboard'}
                 title={isSlim ? item.label : undefined}
                 onClick={() => isMobile && setMobileOpen(false)}
                 className={({ isActive }) =>

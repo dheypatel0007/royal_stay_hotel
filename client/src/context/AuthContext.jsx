@@ -66,9 +66,11 @@ export function AuthProvider({ children }) {
       if (getToken()) {
         try {
           await refreshUser();
-        } catch {
-          clearSession();
-          setUser(null);
+        } catch (err) {
+          if (!err || [401, 403, 404].includes(err.status)) {
+            clearSession();
+            setUser(null);
+          }
         }
       }
       setLoadingAuth(false);
@@ -81,6 +83,9 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
+    if (!res?.token || !res?.user?.role) {
+      throw new Error('Invalid login response from server. Please check API configuration.');
+    }
     setSession(res.token, res.user);
     setUser(res.user);
     await refreshSettings();

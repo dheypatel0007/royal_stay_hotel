@@ -117,16 +117,19 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showAvailModal, setShowAvailModal] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
 
   const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const res = await apiFetch('/api/dashboard');
       setData(res);
-    } catch {
-      // handled
+    } catch (err) {
+      setError(err.message || 'Unable to load dashboard data.');
     } finally {
       setLoading(false);
     }
@@ -201,6 +204,15 @@ export default function DashboardPage() {
           Refresh
         </button>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button onClick={loadDashboard} className="btn-secondary h-8 px-3 text-xs shrink-0">
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* 10 Compact KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">

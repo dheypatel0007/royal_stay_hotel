@@ -47,145 +47,154 @@ function AppRoutes() {
     );
   }
 
-  if (!user) {
-    return <LoginPage />;
-  }
-
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route
-          path="/new-booking"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <BookingFlowPage key="reservation" mode="Reservation" />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/walk-in"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <BookingFlowPage key="walkin" mode="Walk-In" />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/check-in"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <CheckInPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/check-out"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <CheckOutPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/rooms"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <RoomsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/customers"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <CustomersPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/id-proof-records"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <CustomerIdRecordsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/document-vault"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-              <CustomerDocumentVaultPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/billing"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
-              <BillingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/payments"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
-              <PaymentsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/reception-register"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
-              <ReceptionRegisterPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/daily-cash-report"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
-              <DailyCashReportPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/housekeeping"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST']}>
-              <HousekeepingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/reports"
-          element={
-            <ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}>
-              <ReportsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/backups"
-          element={
-            <ProtectedRoute roles={['ADMIN']}>
-              <BackupRestorePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute roles={['ADMIN']}>
-              <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Layout>
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+      <Route path="/" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+      <Route
+        path="/*"
+        element={
+          !user ? (
+            <Navigate to="/login" replace />
+          ) : (
+            <Layout>
+              <Routes>
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route
+                  path="/new-booking"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <BookingFlowPage key="reservation" mode="Reservation" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/walk-in"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <BookingFlowPage key="walkin" mode="Walk-In" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/check-in"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <CheckInPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/check-out"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <CheckOutPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/rooms"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <RoomsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/customers"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <CustomersPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/id-proof-records"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <CustomerIdRecordsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/document-vault"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <CustomerDocumentVaultPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/billing"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
+                      <BillingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/payments"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
+                      <PaymentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/reception-register"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
+                      <ReceptionRegisterPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/daily-cash-report"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']}>
+                      <DailyCashReportPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/housekeeping"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST']}>
+                      <HousekeepingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/reports"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}>
+                      <ReportsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/backups"
+                  element={
+                    <ProtectedRoute roles={['ADMIN']}>
+                      <BackupRestorePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    <ProtectedRoute roles={['ADMIN']}>
+                      <SettingsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </Layout>
+          )
+        }
+      />
+    </Routes>
   );
 }
 

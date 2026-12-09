@@ -7,6 +7,11 @@ const registeredModels = {};
 async function connectDatabase() {
   const uri = (process.env.MONGODB_URI || '').trim();
   const modePref = (process.env.DB_MODE || 'auto').toLowerCase();
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (isProd && modePref !== 'local' && !uri) {
+    throw new Error('[DB] MONGODB_URI is required in production. Refusing to fall back to local JSON storage.');
+  }
 
   if (uri && modePref !== 'local') {
     try {
@@ -17,8 +22,8 @@ async function connectDatabase() {
       console.log('[DB] Connected to MongoDB Atlas');
       return activeDbMode;
     } catch (err) {
-      if (modePref === 'atlas') {
-        throw err;
+      if (isProd || modePref === 'atlas') {
+        throw new Error(`[DB] MongoDB Atlas connection failed in ${isProd ? 'production' : 'atlas'} mode: ${err.message}`);
       }
       console.warn(`[DB] MongoDB Atlas connection failed (${err.message}). Falling back to persistent local store.`);
     }
