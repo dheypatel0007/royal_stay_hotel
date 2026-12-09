@@ -10,10 +10,14 @@ import {
 const TOKEN_KEY = 'rsh_token';
 const USER_KEY = 'rsh_user';
 
+const DEFAULT_PROD_API_URL = 'https://royal-stay-hotel-dwlp.onrender.com';
+
 const RAW_API_BASE = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  ''
+  (typeof window !== 'undefined' && /\.vercel\.app$/i.test(window.location.hostname)
+    ? DEFAULT_PROD_API_URL
+    : '')
 )
   .trim()
   .replace(/\/+$/, '');
