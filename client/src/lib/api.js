@@ -108,10 +108,21 @@ export async function apiFetch(url, options = {}) {
   }
 
   if (!res.ok) {
+    const isVercelWithoutApiUrl =
+      !RAW_API_BASE &&
+      typeof window !== 'undefined' &&
+      /\.vercel\.app$/i.test(window.location.hostname);
+
+    const fallbackMsg = isVercelWithoutApiUrl
+      ? `API request failed (HTTP ${res.status} on ${url}). VITE_API_URL is not set on Vercel—configure it to your Render backend URL and redeploy.`
+      : res.status >= 500
+      ? `Backend server error (HTTP ${res.status}). Please check the Render API service and logs.`
+      : `Request failed (HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''} on ${targetUrl})`;
+
     const message =
       (data && data.message) ||
       (typeof data === 'string' && data.trim() ? data : '') ||
-      (res.status >= 500 ? 'Backend server unavailable. Please check the Render API service.' : 'Request failed');
+      fallbackMsg;
     const err = new Error(message);
     err.status = res.status;
     throw err;
