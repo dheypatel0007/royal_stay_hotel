@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+server/.env
+server/uploads/
+server/data/
+server/backups/
+server/private_backups/
+server/private_backups_secondary/
+server/private_vault/
+*.enc
+*.rshbak*
+*.log

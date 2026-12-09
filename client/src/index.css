@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background-color: #f4f6f9;
+    color: #0f172a;
+    overflow-x: hidden;
+  }
+}
+
+@layer components {
+  .card-premium {
+    @apply bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,36,71,0.04)];
+  }
+
+  /* Consistent Button System */
+  .btn-royal,
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg font-semibold text-sm bg-royal-800 text-white hover:bg-royal-700 active:scale-[0.99] transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .btn-outline,
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg font-semibold text-sm border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg font-semibold text-sm bg-gold-500 text-royal-900 hover:bg-gold-400 active:scale-[0.99] transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg font-semibold text-sm bg-red-600 text-white hover:bg-red-700 active:scale-[0.99] transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  .btn-success {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg font-semibold text-sm bg-emerald-600 text-white hover:bg-emerald-700 active:scale-[0.99] transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+  }
+
+  /* Consistent Form Inputs */
+  .input-field {
+    @apply w-full h-10 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-royal-700 focus:outline-none focus:ring-2 focus:ring-royal-700/15 disabled:bg-slate-100 disabled:text-slate-500 transition-colors;
+  }
+
+  .input-error {
+    @apply border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-500/20;
+  }
+
+  textarea.input-field {
+    @apply h-auto min-h-[76px] py-2.5;
+  }
+
+  select.input-field {
+    @apply pr-8 cursor-pointer;
+  }
+
+  .label-text {
+    @apply block text-xs font-semibold text-slate-700 mb-1.5;
+  }
+
+  .table-header {
+    @apply bg-slate-50 text-slate-600 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
