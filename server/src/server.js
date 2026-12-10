@@ -1,7 +1,6 @@
 require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
 
 const { connectDatabase } = require('./db/connection');
-const { seedIfEmpty } = require('./seed');
 const { startAutomaticBackupScheduler } = require('./utils/backup');
 const { createApp } = require('./app');
 
@@ -9,7 +8,10 @@ const PORT = Number(process.env.PORT) || 5000;
 
 async function start() {
   await connectDatabase();
-  await seedIfEmpty();
+  if (process.env.ALLOW_STARTUP_SEED === 'true' && process.env.NODE_ENV !== 'production') {
+    const { seedIfEmpty } = require('./seed');
+    await seedIfEmpty();
+  }
   startAutomaticBackupScheduler();
 
   const app = createApp();

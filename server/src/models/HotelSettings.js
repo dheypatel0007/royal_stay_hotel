@@ -19,9 +19,9 @@ const DEFAULT_EXPENSE_CATEGORIES = [
 const hotelSettingsSchema = new mongoose.Schema(
   {
     hotelName: { type: String, required: true, default: 'ROYAL STAY HOTEL' },
-    address: { type: String, default: 'DUMMY' },
-    email: { type: String, default: 'DUMMY' },
-    contact: { type: String, default: 'DUMMY' },
+    address: { type: String, default: '' },
+    email: { type: String, default: '' },
+    contact: { type: String, default: '' },
     logoPath: { type: String, default: '' },
     checkInTime: { type: String, default: '12:00' },
     checkOutTime: { type: String, default: '11:00' },

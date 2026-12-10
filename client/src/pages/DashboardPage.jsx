@@ -256,7 +256,7 @@ export default function DashboardPage() {
             <span className="text-[11px] font-semibold text-slate-500">Floor 1</span>
           </div>
           <OccupancyDonut
-            total={stats.totalRooms || 12}
+            total={stats.totalRooms ?? 0}
             available={stats.availableRooms || 0}
             occupied={stats.occupiedRooms || 0}
             reserved={stats.reservedRooms || 0}
@@ -264,7 +264,7 @@ export default function DashboardPage() {
             maintenance={stats.maintenanceRooms || 0}
           />
           <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>{stats.totalRooms ?? 12} Total Rooms</span>
+            <span>{stats.totalRooms ?? 0} Total Rooms</span>
             <button onClick={() => navigate('/rooms')} className="text-royal-800 font-semibold hover:underline">
               Room Management &rarr;
             </button>

@@ -35,9 +35,9 @@ router.get('/public', async (req, res) => {
   const settings = await HotelSettings.findOne();
   res.json({
     hotelName: settings ? settings.hotelName : 'ROYAL STAY HOTEL',
-    address: settings ? settings.address : 'DUMMY',
-    email: settings ? settings.email : 'DUMMY',
-    contact: settings ? settings.contact : 'DUMMY',
+    address: settings ? settings.address : '',
+    email: settings ? settings.email : '',
+    contact: settings ? settings.contact : '',
     logoPath: settings ? settings.logoPath : '',
     acRoomPrice: settings ? Number(settings.acRoomPrice ?? 2000) : 2000,
     nonAcRoomPrice: settings ? Number(settings.nonAcRoomPrice ?? 1500) : 1500,
@@ -48,7 +48,7 @@ router.get('/public', async (req, res) => {
 router.get('/', authenticate, async (req, res) => {
   let settings = await HotelSettings.findOne();
   if (!settings) {
-    settings = await HotelSettings.create({ hotelName: 'ROYAL STAY HOTEL', address: 'DUMMY', email: 'DUMMY', contact: 'DUMMY' });
+    settings = await HotelSettings.create({ hotelName: 'ROYAL STAY HOTEL', address: '', email: '', contact: '' });
   }
   const obj = typeof settings.toObject === 'function' ? settings.toObject() : { ...settings };
   obj.dbMode = getDbMode();

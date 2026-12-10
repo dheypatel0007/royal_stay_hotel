@@ -96,7 +96,7 @@ router.post('/from-booking/:bookingId', authenticate, authorize('ADMIN', 'RECEPT
             invoiceFooterNote: settings.invoiceFooterNote,
             invoiceTerms: settings.invoiceTerms,
           }
-        : { hotelName: 'ROYAL STAY HOTEL', address: 'DUMMY', email: 'DUMMY', contact: 'DUMMY' },
+        : { hotelName: 'ROYAL STAY HOTEL', address: '', email: '', contact: '' },
       roomNumber: booking.roomNumber,
       roomType: booking.roomType,
       checkInAt: booking.actualCheckInAt || booking.checkInDate,

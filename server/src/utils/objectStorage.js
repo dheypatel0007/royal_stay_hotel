@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { encryptBuffer, decryptBuffer, sha256Hex } = require('./cryptoVault');
 
-const PRIVATE_VAULT_DIR = path.join(__dirname, '../../private_vault');
+const PRIVATE_VAULT_DIR = process.env.PRIVATE_VAULT_DIR || path.join(__dirname, '../../private_vault');
 
 function ensureVaultDir() {
   if (!fs.existsSync(PRIVATE_VAULT_DIR)) {

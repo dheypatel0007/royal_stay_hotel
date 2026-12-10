@@ -196,9 +196,9 @@ export default function BillingPage() {
                     )}
                     <div>
                       <h2 className="text-2xl font-black tracking-wide text-gold-400">{hotel.hotelName || 'ROYAL STAY HOTEL'}</h2>
-                      <p className="text-xs text-slate-200 mt-1">Address: {hotel.address || 'DUMMY'}</p>
+                      <p className="text-xs text-slate-200 mt-1">Address: {hotel.address || '-'}</p>
                       <p className="text-xs text-slate-200">
-                        Contact: {hotel.contact || 'DUMMY'} &bull; Email: {hotel.email || 'DUMMY'}
+                        Contact: {hotel.contact || '-'} &bull; Email: {hotel.email || '-'}
                       </p>
                       {hotel.gstNumber && <p className="text-xs text-gold-400 mt-0.5">GSTIN: {hotel.gstNumber}</p>}
                     </div>

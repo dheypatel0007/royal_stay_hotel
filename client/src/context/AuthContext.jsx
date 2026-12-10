@@ -7,9 +7,9 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getSavedUser());
   const [settings, setSettings] = useState({
     hotelName: 'ROYAL STAY HOTEL',
-    address: 'DUMMY',
-    email: 'DUMMY',
-    contact: 'DUMMY',
+    address: '',
+    email: '',
+    contact: '',
     currencySymbol: '₹',
     checkInTime: '12:00',
     checkOutTime: '11:00',

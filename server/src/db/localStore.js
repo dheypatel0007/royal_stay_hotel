@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const DATA_DIR = path.join(__dirname, '../../data/db');
+const DATA_DIR = process.env.LOCAL_DATA_DIR || path.join(__dirname, '../../data/db');
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {

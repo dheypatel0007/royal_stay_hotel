@@ -7,7 +7,7 @@ const BackupRecord = require('../models/BackupRecord');
 const { encryptBuffer, decryptBuffer, sha256Hex } = require('./cryptoVault');
 const { listVaultFilesForBackup, restoreVaultFilesFromBackup } = require('./objectStorage');
 
-const PRIMARY_BACKUP_DIR = path.join(__dirname, '../../private_backups');
+const PRIMARY_BACKUP_DIR = process.env.PRIMARY_BACKUP_DIR || path.join(__dirname, '../../private_backups');
 const LOGOS_DIR = path.join(__dirname, '../../uploads/logos');
 
 function getSecondaryBackupDir() {

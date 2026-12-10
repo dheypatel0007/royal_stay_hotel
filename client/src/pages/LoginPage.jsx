@@ -64,9 +64,9 @@ export default function LoginPage() {
           </div>
 
           <div className="relative z-10 mt-8 pt-4 border-t border-royal-700/80 text-xs text-slate-300 space-y-1">
-            <div className="truncate">Address: {settings.address || 'DUMMY'}</div>
-            <div className="truncate">Contact: {settings.contact || 'DUMMY'}</div>
-            <div className="truncate">Email: {settings.email || 'DUMMY'}</div>
+            {settings.address ? <div className="truncate">Address: {settings.address}</div> : <div className="truncate text-slate-400">Front-Desk Operations Portal</div>}
+            {settings.contact && <div className="truncate">Contact: {settings.contact}</div>}
+            {settings.email && <div className="truncate">Email: {settings.email}</div>}
           </div>
         </div>
 

@@ -1,11 +1,18 @@
-process.env.NODE_ENV = 'test';
-process.env.DB_MODE = 'local';
-
-const { describe, it, before, after } = require('node:test');
-const assert = require('node:assert/strict');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+
+const TEST_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'royal-stay-test-'));
+process.env.NODE_ENV = 'test';
+process.env.DB_MODE = 'local';
+process.env.LOCAL_DATA_DIR = path.join(TEST_ROOT, 'db');
+process.env.PRIVATE_VAULT_DIR = path.join(TEST_ROOT, 'private_vault');
+process.env.PRIMARY_BACKUP_DIR = path.join(TEST_ROOT, 'private_backups');
+process.env.BACKUP_SECONDARY_DIR = path.join(TEST_ROOT, 'private_backups_secondary');
+
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
 
 const { DATA_DIR } = require('../src/db/localStore');
 const { connectDatabase } = require('../src/db/connection');
@@ -19,9 +26,9 @@ const Booking = require('../src/models/Booking');
 const Transaction = require('../src/models/Transaction');
 const Invoice = require('../src/models/Invoice');
 
-const PRIVATE_VAULT_DIR = path.join(__dirname, '../private_vault');
-const PRIMARY_BACKUP_DIR = path.join(__dirname, '../private_backups');
-const SECONDARY_BACKUP_DIR = path.join(__dirname, '../private_backups_secondary');
+const PRIVATE_VAULT_DIR = process.env.PRIVATE_VAULT_DIR;
+const PRIMARY_BACKUP_DIR = process.env.PRIMARY_BACKUP_DIR;
+const SECONDARY_BACKUP_DIR = process.env.BACKUP_SECONDARY_DIR;
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
@@ -83,6 +90,9 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
   after(async () => {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
+    }
+    if (fs.existsSync(TEST_ROOT)) {
+      fs.rmSync(TEST_ROOT, { recursive: true, force: true });
     }
   });
 

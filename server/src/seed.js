@@ -87,9 +87,9 @@ async function _runSeedIfEmpty() {
   if (!settings) {
     settings = await HotelSettings.create({
       hotelName: 'ROYAL STAY HOTEL',
-      address: 'DUMMY',
-      email: 'DUMMY',
-      contact: 'DUMMY',
+      address: '',
+      email: '',
+      contact: '',
       checkInTime: '12:00',
       checkOutTime: '11:00',
       currencySymbol: '₹',
@@ -238,3 +238,20 @@ module.exports = {
   STANDARD_FACILITIES_AC,
   STANDARD_FACILITIES_NON_AC,
 };
+
+if (require.main === module) {
+  require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
+  const { connectDatabase } = require('./db/connection');
+  (async () => {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== 'true') {
+      throw new Error('Refusing to run seed script in production without ALLOW_SEED=true.');
+    }
+    await connectDatabase();
+    await seedIfEmpty();
+    console.log('[Seed] Explicit development seed completed.');
+    process.exit(0);
+  })().catch((err) => {
+    console.error('[Seed Error]', err.message);
+    process.exit(1);
+  });
+}

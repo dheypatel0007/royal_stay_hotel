@@ -53,8 +53,8 @@ function streamInvoicePdf(invoice, res) {
     .fillColor('#E2E8F0')
     .font('Helvetica')
     .fontSize(9.5)
-    .text(`Address: ${hotel.address || 'DUMMY'}`, textStartX, 50)
-    .text(`Contact: ${hotel.contact || 'DUMMY'}  |  Email: ${hotel.email || 'DUMMY'}`, textStartX, 64);
+    .text(`Address: ${hotel.address || '-'}`, textStartX, 50)
+    .text(`Contact: ${hotel.contact || '-'}  |  Email: ${hotel.email || '-'}`, textStartX, 64);
 
   if (hotel.gstNumber) {
     doc.text(`GSTIN: ${hotel.gstNumber}`, textStartX, 78);

@@ -579,7 +579,7 @@ router.post('/:id/check-out', authenticate, authorize('ADMIN', 'RECEPTIONIST'), 
             invoiceFooterNote: settings.invoiceFooterNote,
             invoiceTerms: settings.invoiceTerms,
           }
-        : { hotelName: 'ROYAL STAY HOTEL', address: 'DUMMY', email: 'DUMMY', contact: 'DUMMY' },
+        : { hotelName: 'ROYAL STAY HOTEL', address: '', email: '', contact: '' },
       roomNumber: finalBooking.roomNumber,
       roomType: finalBooking.roomType,
       checkInAt: finalBooking.actualCheckInAt || finalBooking.checkInDate,
