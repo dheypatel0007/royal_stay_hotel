@@ -88,7 +88,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
         if (selectedRoomId) {
           const match = eligible.find((r) => r._id === selectedRoomId);
           if (match) {
-            setRoomRatePerNight((prev) => prev || String(match.pricePerNight));
+            setRoomRatePerNight((prev) => (!isAdmin ? String(match.pricePerNight) : prev || String(match.pricePerNight)));
           } else {
             setSelectedRoomId('');
           }
@@ -98,7 +98,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
     return () => {
       active = false;
     };
-  }, [checkInDate, expectedCheckOutDate, isWalkIn, selectedRoomId]);
+  }, [checkInDate, expectedCheckOutDate, isWalkIn, selectedRoomId, isAdmin]);
 
   const selectedRoom = useMemo(() => rooms.find((r) => r._id === selectedRoomId), [rooms, selectedRoomId]);
   const nights = useMemo(() => calculateNightsIST(checkInDate, expectedCheckOutDate), [checkInDate, expectedCheckOutDate]);
@@ -119,7 +119,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
 
   const effectiveRate = Number(roomRatePerNight || selectedRoom?.pricePerNight || 0);
   const roomCharges = nights * effectiveRate;
-  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const cleanDiscount = Math.min(roomCharges, Math.max(0, Number(discount) || 0));
   const taxable = Math.max(0, roomCharges - cleanDiscount);
   const taxAmount = settings.taxEnabled ? Math.round((taxable * (Number(settings.taxRatePercent) || 0)) / 100) : 0;
   const totalAmount = taxable + taxAmount;
@@ -179,7 +179,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
           ? `Walk-in checked in! Booking ${booking.bookingCode}, Room ${booking.roomNumber} is now Occupied.`
           : `Reservation ${booking.bookingCode} confirmed for Room ${booking.roomNumber}.`
       );
-      navigate(isWalkIn ? '/' : '/check-in');
+      navigate(isWalkIn ? '/dashboard' : '/check-in');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -406,11 +406,11 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
                           {r.housekeepingStatus}
                         </span>
                       </div>
-                      <div className="text-xs font-semibold text-slate-700 mt-0.5">
-                        {r.roomType} ({r.acType})
+                      <div className="text-xs font-bold text-slate-700 mt-0.5">
+                        {r.acType} Room
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {r.bedType} &bull; Max {r.maxGuests}
+                        Standard Room &bull; Floor 1
                       </div>
                       <div className="text-sm font-extrabold text-royal-800 mt-1.5">
                         {formatMoney(r.pricePerNight, settings.currencySymbol)}/night
@@ -430,20 +430,39 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
               4. Tariff & Advance Summary
             </h2>
 
+            {selectedRoom && (
+              <div className="p-2.5 rounded-lg bg-royal-50 border border-royal-100 text-xs flex items-center justify-between">
+                <span className="font-bold text-royal-800">
+                  Room {selectedRoom.roomNumber} &bull; {selectedRoom.acType} Room
+                </span>
+                <span className="font-extrabold text-royal-800">
+                  {formatMoney(selectedRoom.pricePerNight, settings.currencySymbol)}/night
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label-text">Room Rate / Night</label>
                 <input
                   type="number"
                   min="0"
-                  className="input-field font-bold"
+                  readOnly={!isAdmin}
+                  className={`input-field font-bold ${!isAdmin ? 'bg-slate-100 text-slate-700' : ''}`}
                   value={roomRatePerNight}
-                  onChange={(e) => setRoomRatePerNight(e.target.value)}
+                  onChange={(e) => isAdmin && setRoomRatePerNight(e.target.value)}
                 />
               </div>
               <div>
                 <label className="label-text">Discount ({settings.currencySymbol})</label>
-                <input type="number" min="0" className="input-field" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                <input
+                  type="number"
+                  min="0"
+                  max={roomCharges || undefined}
+                  className="input-field"
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                />
               </div>
             </div>
 

@@ -55,6 +55,7 @@ router.get('/', authenticate, async (req, res) => {
       .filter(
         (r) =>
           String(r.roomNumber || '').toLowerCase().includes(q) ||
+          String(r.acType || '').toLowerCase().includes(q) ||
           String(r.roomType || '').toLowerCase().includes(q)
       )
       .slice(0, 8);

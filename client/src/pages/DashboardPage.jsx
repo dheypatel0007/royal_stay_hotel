@@ -297,7 +297,7 @@ export default function DashboardPage() {
                     {room.acType}
                   </span>
                 </div>
-                <div className="text-[11px] font-medium text-slate-600 truncate mt-0.5">{room.roomType}</div>
+                <div className="text-[11px] font-medium text-slate-600 truncate mt-0.5">{room.acType} Room &bull; Standard</div>
                 <div className="flex items-center justify-between gap-1 mt-2">
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ROOM_BADGE[room.status] || 'bg-slate-100'}`}>
                     {room.status}

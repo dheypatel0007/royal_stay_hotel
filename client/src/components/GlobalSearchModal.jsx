@@ -140,7 +140,7 @@ export default function GlobalSearchModal({ initialQuery = '', onClose }) {
                         className="text-left p-3 rounded-xl border border-slate-200 hover:border-royal-700 hover:bg-royal-50/50 text-xs"
                       >
                         <div className="font-black text-royal-800">Room {r.roomNumber}</div>
-                        <div className="text-slate-600">{r.roomType} &bull; {r.status}</div>
+                        <div className="text-slate-600">{r.acType} Room &bull; {r.status}</div>
                       </button>
                     ))}
                   </div>

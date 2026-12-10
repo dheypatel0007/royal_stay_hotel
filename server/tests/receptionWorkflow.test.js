@@ -11,7 +11,7 @@ const { DATA_DIR } = require('../src/db/localStore');
 const { connectDatabase } = require('../src/db/connection');
 const { seedIfEmpty } = require('../src/seed');
 const { createApp } = require('../src/app');
-const { toISTDateISO } = require('../src/utils/istTime');
+const { toISTDateISO, toISTTimeHHmm } = require('../src/utils/istTime');
 const ActivityLog = require('../src/models/ActivityLog');
 const Customer = require('../src/models/Customer');
 const CustomerDocument = require('../src/models/CustomerDocument');
@@ -579,5 +579,309 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       process.env.DB_MODE = prevMode;
       process.env.MONGODB_URI = prevUri;
     }
+  });
+
+  it('8. Verifies Monthly Expense Management, Salaries, Encrypted Receipts, Recurring Deduplication, P&L & Reports Export', async () => {
+    const todayISO = toISTDateISO(new Date());
+    const [curYear, curMonth] = todayISO.split('-').map(Number);
+
+    // 1. Accountant adds an expense with an encrypted receipt
+    const receiptBytes = Buffer.from('ELECTRICITY-RECEIPT-SECRET-BYTES');
+    const expFd = new FormData();
+    expFd.append('title', 'December Electricity Bill');
+    expFd.append('category', 'Electricity Bill');
+    expFd.append('amount', '4500');
+    expFd.append('expenseDate', todayISO);
+    expFd.append('paymentMethod', 'UPI');
+    expFd.append('paymentStatus', 'Paid');
+    expFd.append('paidByName', 'Hotel Accountant');
+    expFd.append('vendorName', 'DGVCL Power');
+    expFd.append('notes', 'Meter 101-112');
+    expFd.append('receipt', new Blob([receiptBytes], { type: 'application/pdf' }), 'ebill.pdf');
+
+    const createExp = await req('/api/expenses', { method: 'POST', token: accountantToken, body: expFd });
+    assert.equal(createExp.status, 201);
+    assert.match(createExp.data.expenseCode, /^EXP-\d{8}-\d{4}$/);
+    const expId = createExp.data._id;
+
+    // Verify encrypted receipt on disk is NOT plaintext and signed stream decrypts it
+    const encPath = path.join(PRIVATE_VAULT_DIR, path.basename(createExp.data.receiptStorageReference));
+    assert.ok(fs.existsSync(encPath));
+    assert.ok(!fs.readFileSync(encPath, 'utf8').includes('ELECTRICITY-RECEIPT-SECRET-BYTES'));
+
+    const signedReceipt = await req(`/api/expenses/${expId}/receipt/signed-url`, {
+      method: 'POST',
+      token: accountantToken,
+      body: { download: false },
+    });
+    assert.equal(signedReceipt.status, 200);
+    const streamReceipt = await req(signedReceipt.data.url);
+    assert.equal(streamReceipt.status, 200);
+    assert.equal(streamReceipt.data.toString(), 'ELECTRICITY-RECEIPT-SECRET-BYTES');
+
+    // 2. Accountant records Employee Salary (Unpaid initially, then edits/marks Paid)
+    const salaryRes = await req('/api/expenses', {
+      method: 'POST',
+      token: accountantToken,
+      body: {
+        title: 'Reception Staff Salary',
+        category: 'Employee Salary',
+        amount: 12000,
+        expenseDate: todayISO,
+        paymentMethod: 'Bank Transfer',
+        paymentStatus: 'Unpaid',
+        vendorName: 'Ramesh Kumar',
+      },
+    });
+    assert.equal(salaryRes.status, 201);
+    const salaryId = salaryRes.data._id;
+
+    const editSalary = await req(`/api/expenses/${salaryId}`, {
+      method: 'PUT',
+      token: accountantToken,
+      body: { amount: 12500, notes: 'Includes overtime' },
+    });
+    assert.equal(editSalary.status, 200);
+    assert.equal(editSalary.data.amount, 12500);
+
+    // 3. Dashboard & Monthly report calculations (Paid vs Unpaid, Salaries, Categories)
+    const dashRes = await req(`/api/expenses/dashboard?year=${curYear}&month=${curMonth}`, { token: accountantToken });
+    assert.equal(dashRes.status, 200);
+    assert.equal(dashRes.data.kpis.todaysExpenses, 17000);
+    assert.equal(dashRes.data.kpis.thisMonthExpenses, 17000);
+    assert.equal(dashRes.data.kpis.pendingPayments, 12500);
+    assert.equal(dashRes.data.kpis.totalEmployeeSalaries, 12500);
+
+    const monRes = await req(`/api/expenses/monthly?year=${curYear}&month=${curMonth}`, { token: adminToken });
+    assert.equal(monRes.status, 200);
+    assert.equal(monRes.data.summary.totalMonthlyExpenses, 17000);
+    assert.equal(monRes.data.summary.paidTotal, 4500);
+    assert.equal(monRes.data.summary.unpaidTotal, 12500);
+    assert.equal(monRes.data.paidExpenses.length, 1);
+    assert.equal(monRes.data.unpaidExpenses.length, 1);
+
+    // Mark salary Paid
+    const markPaid = await req(`/api/expenses/${salaryId}/status`, {
+      method: 'PATCH',
+      token: accountantToken,
+      body: { paymentStatus: 'Paid' },
+    });
+    assert.equal(markPaid.status, 200);
+    assert.equal(markPaid.data.paymentStatus, 'Paid');
+
+    // 4. Recurring monthly expense: created as Unpaid, prevents duplicate in same month
+    const recRule = await req('/api/expenses/recurring', {
+      method: 'POST',
+      token: accountantToken,
+      body: {
+        title: 'Fiber Internet Bill',
+        category: 'Internet / Wi-Fi',
+        amount: 1500,
+        dueDayOfMonth: 5,
+        paymentMethod: 'UPI',
+        vendorName: 'JioFiber',
+      },
+    });
+    assert.equal(recRule.status, 201);
+    const ruleId = recRule.data._id;
+
+    const gen1 = await req(`/api/expenses/recurring/${ruleId}/generate`, {
+      method: 'POST',
+      token: accountantToken,
+      body: { year: curYear, month: curMonth },
+    });
+    assert.equal(gen1.status, 201);
+    assert.equal(gen1.data.paymentStatus, 'Unpaid');
+
+    const genDup = await req(`/api/expenses/recurring/${ruleId}/generate`, {
+      method: 'POST',
+      token: accountantToken,
+      body: { year: curYear, month: curMonth },
+    });
+    assert.equal(genDup.status, 409);
+
+    // 5. Export Monthly PDF & Excel
+    const expPdf = await req(`/api/expenses/monthly/pdf?year=${curYear}&month=${curMonth}`, { token: accountantToken });
+    assert.equal(expPdf.status, 200);
+    assert.equal(expPdf.data.subarray(0, 5).toString(), '%PDF-');
+
+    const expXls = await req(`/api/expenses/monthly/excel?year=${curYear}&month=${curMonth}`, { token: accountantToken });
+    assert.equal(expXls.status, 200);
+    assert.equal(expXls.data.subarray(0, 2).toString(), 'PK');
+
+    // 6. Profit & Loss: deduplicates transactions, separates pending receivables, calculates Net = Revenue - Expenses
+    const pnlRes = await req(`/api/expenses/profit-loss?year=${curYear}&month=${curMonth}`, { token: accountantToken });
+    assert.equal(pnlRes.status, 200);
+    assert.equal(pnlRes.data.expenses.totalMonthlyExpenses, 18500);
+    assert.equal(
+      pnlRes.data.netOperatingBalance,
+      pnlRes.data.revenue.actualRevenueReceived - pnlRes.data.expenses.totalMonthlyExpenses
+    );
+
+    // 7. Role permissions: Receptionist & Housekeeping blocked; Accountant cannot delete; Admin can manage categories & delete
+    assert.equal((await req('/api/expenses', { token: receptionToken })).status, 403);
+    assert.equal((await req('/api/expenses', { token: housekeepingToken })).status, 403);
+    assert.equal((await req(`/api/expenses/${expId}`, { method: 'DELETE', token: accountantToken })).status, 403);
+
+    const catUp = await req('/api/expenses/categories', {
+      method: 'PUT',
+      token: adminToken,
+      body: { categories: ['Electricity Bill', 'Water Bill', 'Employee Salary', 'Internet / Wi-Fi', 'Other Expenses'] },
+    });
+    assert.equal(catUp.status, 200);
+    assert.equal((await req('/api/expenses/categories', { method: 'PUT', token: accountantToken, body: { categories: ['Test'] } })).status, 403);
+
+    const delOk = await req(`/api/expenses/${gen1.data._id}`, { method: 'DELETE', token: adminToken });
+    assert.equal(delOk.status, 200);
+  });
+
+  it('9. Verifies 12 identical Standard Rooms, AC/Non-AC pricing, booking & checkout across all 12 rooms, overlap prevention & restart persistence', async () => {
+    // 1. Verify all 12 rooms (101-112) on Floor 1 are Standard Room
+    const roomsBefore = await req('/api/rooms', { token: adminToken });
+    assert.equal(roomsBefore.status, 200);
+    assert.equal(roomsBefore.data.length, 12);
+    for (const r of roomsBefore.data) {
+      assert.equal(r.roomType, 'Standard Room');
+      assert.equal(r.floor, 1);
+      assert.ok(['AC', 'Non-AC'].includes(r.acType));
+    }
+
+    // Cannot create 13th room
+    const add13 = await req('/api/rooms', {
+      method: 'POST',
+      token: adminToken,
+      body: { roomNumber: '113', acType: 'AC', pricePerNight: 2200 },
+    });
+    assert.equal(add13.status, 400);
+
+    // 2. Admin configures AC & Non-AC prices and toggles room 101 to AC & back to Non-AC
+    const priceRes = await req('/api/rooms/pricing', {
+      method: 'PATCH',
+      token: adminToken,
+      body: { acRoomPrice: 2400, nonAcRoomPrice: 1600 },
+    });
+    assert.equal(priceRes.status, 200);
+
+    // Receptionist & Accountant cannot change room pricing or room config
+    assert.equal((await req('/api/rooms/pricing', { method: 'PATCH', token: receptionToken, body: { acRoomPrice: 100 } })).status, 403);
+    assert.equal((await req('/api/rooms/pricing', { method: 'PATCH', token: accountantToken, body: { acRoomPrice: 100 } })).status, 403);
+
+    const roomsAfterPrice = await req('/api/rooms', { token: receptionToken });
+    const r101 = roomsAfterPrice.data.find((r) => r.roomNumber === '101');
+    const r103 = roomsAfterPrice.data.find((r) => r.roomNumber === '103');
+    assert.equal(r101.acType, 'Non-AC');
+    assert.equal(r101.pricePerNight, 1600);
+    assert.equal(r103.acType, 'AC');
+    assert.equal(r103.pricePerNight, 2400);
+
+    // Toggle 101 -> AC (adopts AC price 2400), then back to Non-AC (adopts 1600)
+    const toggleAc = await req(`/api/rooms/${r101._id}`, { method: 'PUT', token: adminToken, body: { acType: 'AC' } });
+    assert.equal(toggleAc.status, 200);
+    assert.equal(toggleAc.data.pricePerNight, 2400);
+    const toggleBack = await req(`/api/rooms/${r101._id}`, { method: 'PUT', token: adminToken, body: { acType: 'Non-AC' } });
+    assert.equal(toggleBack.status, 200);
+    assert.equal(toggleBack.data.pricePerNight, 1600);
+
+    // 3. Create one guest & test booking + overlap prevention + check-out across all 12 rooms (101-112)
+    const guestRes = await req('/api/customers', {
+      method: 'POST',
+      token: receptionToken,
+      body: {
+        fullName: 'Vikram Desai',
+        mobile: '9822334455',
+        address: '12 Station Road',
+        city: 'Surat',
+        state: 'Gujarat',
+        pinCode: '395003',
+        nationality: 'Indian',
+        idProofType: 'PAN Card',
+        idProofNumber: 'VIKRM1234D',
+      },
+    });
+    assert.equal(guestRes.status, 201);
+    const custId = guestRes.data._id;
+
+    const todayISO = toISTDateISO(new Date());
+    const nowTimeStr = toISTTimeHHmm(new Date());
+    const tomorrowISO = toISTDateISO(new Date(Date.now() + 86400000));
+    const day3ISO = toISTDateISO(new Date(Date.now() + 2 * 86400000));
+
+    // Book & check-out all 12 rooms sequentially; verify overlap conflict on room 101 while occupied
+    for (let idx = 0; idx < roomsAfterPrice.data.length; idx++) {
+      const rm = roomsAfterPrice.data[idx];
+      const expectedRate = rm.acType === 'Non-AC' ? 1600 : 2400;
+
+      // Receptionist tries passing an unauthorized rate override -> backend enforces room's configured AC/Non-AC rate
+      const bk = await req('/api/bookings', {
+        method: 'POST',
+        token: receptionToken,
+        body: {
+          bookingType: 'Walk-In',
+          customerId: custId,
+          roomId: rm._id,
+          checkInDate: todayISO,
+          expectedCheckOutDate: day3ISO,
+          checkInTimeStr: nowTimeStr,
+          expectedCheckOutTimeStr: '11:00',
+          roomRatePerNight: 100,
+          discount: 200,
+          advanceAmount: 500,
+          paymentMethod: 'Cash',
+        },
+      });
+      assert.equal(bk.status, 201, `Walk-in for Room ${rm.roomNumber} failed`);
+      assert.equal(bk.data.roomType, 'Standard Room');
+      assert.equal(bk.data.acType, rm.acType);
+      assert.equal(bk.data.roomRatePerNight, expectedRate);
+      assert.equal(bk.data.nights, 2);
+      assert.equal(bk.data.totalAmount, 2 * expectedRate - 200);
+
+      // Overlapping booking on the same occupied room MUST fail with 409
+      const overlapRes = await req('/api/bookings', {
+        method: 'POST',
+        token: receptionToken,
+        body: {
+          bookingType: 'Reservation',
+          customerId: custId,
+          roomId: rm._id,
+          checkInDate: tomorrowISO,
+          expectedCheckOutDate: day3ISO,
+          checkInTimeStr: '12:00',
+          expectedCheckOutTimeStr: '11:00',
+        },
+      });
+      assert.equal(overlapRes.status, 409, `Overlap check for Room ${rm.roomNumber} should return 409`);
+
+      // Verify Room Management endpoint displays guest name + check-in/check-out dates while occupied
+      const liveRooms = await req('/api/rooms', { token: receptionToken });
+      const liveMatch = liveRooms.data.find((x) => x._id === rm._id);
+      assert.equal(liveMatch.activeGuestName, 'Vikram Desai');
+      assert.ok(liveMatch.activeCheckInDate && liveMatch.activeCheckOutDate);
+
+      // Check-out & mark Clean
+      const co = await req(`/api/bookings/${bk.data._id}/check-out`, {
+        method: 'POST',
+        token: receptionToken,
+        body: { collectAmount: bk.data.remainingAmount, paymentMethod: 'Cash' },
+      });
+      assert.equal(co.status, 200);
+
+      const hk = await req(`/api/rooms/${rm._id}/housekeeping`, {
+        method: 'PATCH',
+        token: housekeepingToken,
+        body: { housekeepingStatus: 'Clean' },
+      });
+      assert.equal(hk.status, 200);
+    }
+
+    // 4. Simulate server restart & re-seed: verify all expenses, rooms, bookings, and customers persist without overwriting
+    const expensesBeforeRestart = await req('/api/expenses', { token: adminToken });
+    const countExpBefore = expensesBeforeRestart.data.length;
+    await seedIfEmpty();
+    const expensesAfterRestart = await req('/api/expenses', { token: adminToken });
+    assert.equal(expensesAfterRestart.data.length, countExpBefore);
+    const roomsAfterRestart = await req('/api/rooms', { token: adminToken });
+    assert.equal(roomsAfterRestart.data.find((r) => r.roomNumber === '101').pricePerNight, 1600);
+    assert.equal(roomsAfterRestart.data.find((r) => r.roomNumber === '103').pricePerNight, 2400);
   });
 });

@@ -47,6 +47,7 @@ const SIDEBAR_ITEMS = [
   { to: '/payments', label: 'Payments', icon: CreditCard, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'] },
   { to: '/reception-register', label: 'Reception Register', icon: BookOpen, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'] },
   { to: '/daily-cash-report', label: 'Daily Cash Report', icon: Wallet, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'] },
+  { to: '/expenses', label: 'Expenses', icon: Receipt, roles: ['ADMIN', 'ACCOUNTANT'] },
   { to: '/housekeeping', label: 'Housekeeping', icon: Sparkles, roles: ['ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST'] },
   { to: '/reports', label: 'Reports', icon: BarChart3, roles: ['ADMIN', 'ACCOUNTANT'] },
   { to: '/backups', label: 'Backup & Restore', icon: DatabaseBackup, roles: ['ADMIN'] },

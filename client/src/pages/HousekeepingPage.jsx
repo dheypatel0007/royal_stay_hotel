@@ -117,7 +117,7 @@ export default function HousekeepingPage() {
               <div>
                 <div className="text-lg font-extrabold text-royal-800">Room {room.roomNumber}</div>
                 <div className="text-xs text-slate-600">
-                  {room.floorName || 'Floor 1'} &bull; {room.roomType}
+                  Floor 1 &bull; Standard Room ({room.acType})
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-200">

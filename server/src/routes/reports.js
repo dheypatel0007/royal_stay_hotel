@@ -4,6 +4,7 @@ const Booking = require('../models/Booking');
 const Invoice = require('../models/Invoice');
 const Transaction = require('../models/Transaction');
 const CashRegister = require('../models/CashRegister');
+const Expense = require('../models/Expense');
 const HotelSettings = require('../models/HotelSettings');
 const ActivityLog = require('../models/ActivityLog');
 const { authenticate, authorize, logActivity } = require('../middleware/auth');
@@ -299,10 +300,11 @@ router.get('/activity-logs', authenticate, authorize('ADMIN', 'ACCOUNTANT'), asy
 router.get('/summary', authenticate, authorize('ADMIN', 'ACCOUNTANT'), async (req, res) => {
   try {
     const { startDate = '', endDate = '' } = req.query;
-    const [allBookings, allTxns, allRegisters, logs] = await Promise.all([
+    const [allBookings, allTxns, allRegisters, allExpenses, logs] = await Promise.all([
       Booking.find({}),
       Transaction.find({}),
       CashRegister.find({}),
+      Expense.find({}),
       ActivityLog.find({}).sort({ createdAt: -1 }).limit(50),
     ]);
 
@@ -314,7 +316,11 @@ router.get('/summary', authenticate, authorize('ADMIN', 'ACCOUNTANT'), async (re
       return true;
     });
 
+    const seenTxn = new Set();
     const txns = allTxns.filter((t) => {
+      const id = String(t._id);
+      if (seenTxn.has(id)) return false;
+      seenTxn.add(id);
       const k = toISTDateISO(t.paymentDate);
       if (startDate && k < startDate) return false;
       if (endDate && k > endDate) return false;
@@ -324,6 +330,12 @@ router.get('/summary', authenticate, authorize('ADMIN', 'ACCOUNTANT'), async (re
     const registers = allRegisters.filter((r) => {
       if (startDate && r.dateKey < startDate) return false;
       if (endDate && r.dateKey > endDate) return false;
+      return true;
+    });
+
+    const expensesList = allExpenses.filter((e) => {
+      if (startDate && e.expenseDateISO < startDate) return false;
+      if (endDate && e.expenseDateISO > endDate) return false;
       return true;
     });
 
@@ -348,14 +360,17 @@ router.get('/summary', authenticate, authorize('ADMIN', 'ACCOUNTANT'), async (re
       totalBilled += Number(b.totalAmount) || 0;
       totalPending += Math.max(0, Number(b.remainingAmount) || 0);
       totalNights += Number(b.nights) || 0;
-      const cat = b.roomType || 'Standard';
+      const cat = b.acType ? `${b.acType} Room` : (b.roomType || 'Standard Room');
       if (!roomCategoryStats[cat]) roomCategoryStats[cat] = { category: cat, bookings: 0, nights: 0, revenue: 0 };
       roomCategoryStats[cat].bookings += 1;
       roomCategoryStats[cat].nights += Number(b.nights) || 0;
       roomCategoryStats[cat].revenue += Number(b.totalAmount) || 0;
     }
 
-    const totalExpenses = registers.reduce((s, r) => s + (Number(r.totalExpenses) || 0), 0);
+    const registerExpenses = registers.reduce((s, r) => s + (Number(r.totalExpenses) || 0), 0);
+    const moduleExpenses = expensesList.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const totalExpenses = registerExpenses + moduleExpenses;
+    const netReceived = Math.max(0, grossCollected - totalRefunds);
 
     res.json({
       totals: {
@@ -365,7 +380,9 @@ router.get('/summary', authenticate, authorize('ADMIN', 'ACCOUNTANT'), async (re
         grossCollected,
         totalRefunds,
         totalExpenses,
-        netRevenue: Math.max(0, grossCollected - totalRefunds - totalExpenses),
+        moduleExpenses,
+        registerExpenses,
+        netRevenue: netReceived - totalExpenses,
         totalPending,
       },
       methodBreakdown: Object.entries(methodBreakdown).map(([method, amount]) => ({ method, amount })),

@@ -145,10 +145,10 @@ export function QuickAvailableRoomsModal({ onClose }) {
                       <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">Clean & Ready</span>
                     </div>
                     <p className="text-sm font-semibold text-slate-700 mt-1">
-                      {r.roomType} &bull; {r.acType}
+                      {r.acType} Room
                     </p>
                     <p className="text-xs text-slate-500">
-                      {r.floorName || 'Floor 1'} &bull; {r.bedType} Bed &bull; Max {r.maxGuests} Guests
+                      Floor 1 &bull; Standard Room
                     </p>
                     <p className="text-base font-bold text-royal-800 mt-2">
                       {formatMoney(r.pricePerNight, settings.currencySymbol)} <span className="text-xs font-normal text-slate-500">/ night</span>

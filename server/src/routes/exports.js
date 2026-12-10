@@ -6,6 +6,7 @@ const Booking = require('../models/Booking');
 const Transaction = require('../models/Transaction');
 const Invoice = require('../models/Invoice');
 const CashRegister = require('../models/CashRegister');
+const Expense = require('../models/Expense');
 const HotelSettings = require('../models/HotelSettings');
 const { authenticate, authorize, logActivity } = require('../middleware/auth');
 const { formatISTDateDDMMYYYY, formatISTTime12h, formatISTDateTime, toISTDateISO } = require('../utils/istTime');
@@ -166,29 +167,51 @@ async function buildDataset(dataset, { includeSensitive = false, userRole = 'REC
   }
 
   if (dataset === 'expenses') {
-    const registers = await CashRegister.find({}).sort({ dateKey: -1 });
-    const rows = [];
+    const [expenseDocs, registers] = await Promise.all([
+      Expense.find({}).sort({ expenseDateISO: -1, createdAt: -1 }),
+      CashRegister.find({}).sort({ dateKey: -1 }),
+    ]);
+    const rows = expenseDocs.map((e) => ({
+      expenseCode: e.expenseCode,
+      date: formatISTDateDDMMYYYY(e.expenseDateISO),
+      title: e.title,
+      category: e.category,
+      vendorName: e.vendorName || '-',
+      paymentMethod: e.paymentMethod,
+      paymentStatus: e.paymentStatus,
+      amount: e.amount,
+      paidByName: e.paidByName || e.recordedByName || 'Staff',
+      notes: e.notes || '-',
+    }));
     for (const r of registers) {
       for (const ex of r.expenses || []) {
         rows.push({
+          expenseCode: 'CASH-REG',
           date: formatISTDateDDMMYYYY(r.dateKey),
           title: ex.title,
+          category: 'Daily Petty Cash',
+          vendorName: '-',
+          paymentMethod: 'Cash',
+          paymentStatus: 'Paid',
           amount: ex.amount,
+          paidByName: ex.addedByName || 'Staff',
           notes: ex.notes || '-',
-          addedBy: ex.addedByName || 'Staff',
-          addedAt: formatISTDateTime(ex.addedAt),
         });
       }
     }
     return {
       title: 'Expense Records',
       columns: [
-        { header: 'Register Date', key: 'date', width: 16 },
+        { header: 'Expense ID', key: 'expenseCode', width: 18 },
+        { header: 'Date (IST)', key: 'date', width: 14 },
         { header: 'Expense Title', key: 'title', width: 26 },
+        { header: 'Category', key: 'category', width: 24 },
+        { header: 'Vendor / Receiver', key: 'vendorName', width: 22 },
+        { header: 'Method', key: 'paymentMethod', width: 14 },
+        { header: 'Status', key: 'paymentStatus', width: 12 },
         { header: 'Amount', key: 'amount', width: 14 },
+        { header: 'Paid / Recorded By', key: 'paidByName', width: 20 },
         { header: 'Notes', key: 'notes', width: 26 },
-        { header: 'Recorded By', key: 'addedBy', width: 20 },
-        { header: 'Timestamp', key: 'addedAt', width: 20 },
       ],
       rows,
     };

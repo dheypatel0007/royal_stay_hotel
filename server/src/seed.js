@@ -11,19 +11,37 @@ const HousekeepingLog = require('./models/HousekeepingLog');
 const CashRegister = require('./models/CashRegister');
 const ActivityLog = require('./models/ActivityLog');
 
+const DEFAULT_EXPENSE_CATEGORIES = [
+  'Electricity Bill',
+  'Water Bill',
+  'Grocery / Food',
+  'Employee Salary',
+  'Internet / Wi-Fi',
+  'Laundry',
+  'Cleaning Supplies',
+  'Room Maintenance',
+  'Repair Expenses',
+  'Hotel Supplies',
+  'Taxes and Government Charges',
+  'Other Expenses',
+];
+
+const STANDARD_FACILITIES_NON_AC = ['Wi-Fi', 'TV', 'Hot Water', 'Attached Bathroom'];
+const STANDARD_FACILITIES_AC = ['AC', 'Wi-Fi', 'TV', 'Hot Water', 'Attached Bathroom'];
+
 const DEFAULT_12_ROOMS = [
-  { roomNumber: '101', floor: 1, floorName: 'Floor 1', roomType: 'Standard', acType: 'Non-AC', bedType: 'Double', pricePerNight: 1500, maxGuests: 2, amenities: ['TV', 'Hot Water', 'Wi-Fi'] },
-  { roomNumber: '102', floor: 1, floorName: 'Floor 1', roomType: 'Standard', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: ['AC', 'TV', 'Hot Water', 'Wi-Fi'] },
-  { roomNumber: '103', floor: 1, floorName: 'Floor 1', roomType: 'Deluxe', acType: 'AC', bedType: 'Queen', pricePerNight: 2500, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Mini Fridge'] },
-  { roomNumber: '104', floor: 1, floorName: 'Floor 1', roomType: 'Deluxe', acType: 'AC', bedType: 'Queen', pricePerNight: 2500, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Mini Fridge'] },
-  { roomNumber: '105', floor: 1, floorName: 'Floor 1', roomType: 'Deluxe', acType: 'AC', bedType: 'Queen', pricePerNight: 2800, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Tea/Coffee Maker'] },
-  { roomNumber: '106', floor: 1, floorName: 'Floor 1', roomType: 'Deluxe', acType: 'AC', bedType: 'Queen', pricePerNight: 2800, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Tea/Coffee Maker'] },
-  { roomNumber: '107', floor: 1, floorName: 'Floor 1', roomType: 'Super Deluxe', acType: 'AC', bedType: 'King', pricePerNight: 3500, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Mini Fridge', 'Balcony'] },
-  { roomNumber: '108', floor: 1, floorName: 'Floor 1', roomType: 'Super Deluxe', acType: 'AC', bedType: 'King', pricePerNight: 3500, maxGuests: 3, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Mini Fridge', 'Balcony'] },
-  { roomNumber: '109', floor: 1, floorName: 'Floor 1', roomType: 'Family Room', acType: 'AC', bedType: 'Twin', pricePerNight: 4000, maxGuests: 4, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Extra Seating'] },
-  { roomNumber: '110', floor: 1, floorName: 'Floor 1', roomType: 'Family Room', acType: 'AC', bedType: 'Twin', pricePerNight: 4000, maxGuests: 4, amenities: ['AC', 'Smart TV', 'Wi-Fi', 'Sofa Bed'] },
-  { roomNumber: '111', floor: 1, floorName: 'Floor 1', roomType: 'Executive Suite', acType: 'AC', bedType: 'King', pricePerNight: 5000, maxGuests: 4, amenities: ['AC', 'Living Area', 'Smart TV', 'Wi-Fi', 'Bathtub'] },
-  { roomNumber: '112', floor: 1, floorName: 'Floor 1', roomType: 'Royal Suite', acType: 'AC', bedType: 'King', pricePerNight: 6500, maxGuests: 4, amenities: ['AC', 'Jacuzzi', 'Dining Area', 'Smart TV', 'Wi-Fi'] },
+  { roomNumber: '101', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'Non-AC', bedType: 'Double', pricePerNight: 1500, maxGuests: 2, amenities: STANDARD_FACILITIES_NON_AC },
+  { roomNumber: '102', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'Non-AC', bedType: 'Double', pricePerNight: 1500, maxGuests: 2, amenities: STANDARD_FACILITIES_NON_AC },
+  { roomNumber: '103', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '104', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '105', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '106', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '107', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '108', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '109', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '110', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '111', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
+  { roomNumber: '112', floor: 1, floorName: 'Floor 1', roomType: 'Standard Room', acType: 'AC', bedType: 'Double', pricePerNight: 2000, maxGuests: 2, amenities: STANDARD_FACILITIES_AC },
 ];
 
 async function cleanupSampleDataOnly() {
@@ -75,6 +93,9 @@ async function _runSeedIfEmpty() {
       checkInTime: '12:00',
       checkOutTime: '11:00',
       currencySymbol: '₹',
+      acRoomPrice: 2000,
+      nonAcRoomPrice: 1500,
+      expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
       taxEnabled: false,
       taxRatePercent: 12,
       invoicePrefix: 'RSH-INV',
@@ -86,6 +107,21 @@ async function _runSeedIfEmpty() {
       idProofAutoPurgeEnabled: false,
       idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'],
     });
+  } else {
+    let dirty = false;
+    if (settings.acRoomPrice === undefined || settings.acRoomPrice === null) {
+      settings.acRoomPrice = 2000;
+      dirty = true;
+    }
+    if (settings.nonAcRoomPrice === undefined || settings.nonAcRoomPrice === null) {
+      settings.nonAcRoomPrice = 1500;
+      dirty = true;
+    }
+    if (!Array.isArray(settings.expenseCategories) || settings.expenseCategories.length === 0) {
+      settings.expenseCategories = DEFAULT_EXPENSE_CATEGORIES;
+      dirty = true;
+    }
+    if (dirty) await settings.save();
   }
 
   // 2. Initial Staff Accounts — ONLY created when no users exist yet (never recreated/overwritten)
@@ -144,9 +180,9 @@ async function _runSeedIfEmpty() {
   // 3. Remove any legacy sample records
   await cleanupSampleDataOnly();
 
-  // 4. Ensure exactly 12 default Floor 1 rooms (101 - 112) when room inventory is empty
-  const existingRooms = await Room.countDocuments();
-  if (existingRooms === 0) {
+  // 4. Ensure exactly 12 identical Standard Rooms on Floor 1 (101 - 112), preserving live statuses & bookings
+  const existingRooms = await Room.find({});
+  if (existingRooms.length === 0) {
     await Room.insertMany(
       DEFAULT_12_ROOMS.map((r) => ({
         ...r,
@@ -157,7 +193,48 @@ async function _runSeedIfEmpty() {
         isSampleData: false,
       }))
     );
+  } else {
+    const byNum = new Map(existingRooms.map((r) => [String(r.roomNumber), r]));
+    for (const def of DEFAULT_12_ROOMS) {
+      const existing = byNum.get(def.roomNumber);
+      if (!existing) {
+        await Room.create({
+          ...def,
+          pricePerNight: def.acType === 'AC' ? Number(settings.acRoomPrice ?? 2000) : Number(settings.nonAcRoomPrice ?? 1500),
+          status: 'Available',
+          housekeepingStatus: 'Clean',
+          currentBookingId: null,
+          notes: '',
+          isSampleData: false,
+        });
+      } else {
+        const expectedAc = existing.acType === 'Non-AC' ? 'Non-AC' : 'AC';
+        const expectedAmenities = expectedAc === 'AC' ? STANDARD_FACILITIES_AC : STANDARD_FACILITIES_NON_AC;
+        const needsStandardize =
+          existing.roomType !== 'Standard Room' ||
+          existing.floor !== 1 ||
+          existing.floorName !== 'Floor 1' ||
+          existing.bedType !== 'Double' ||
+          existing.maxGuests !== 2;
+        if (needsStandardize) {
+          existing.roomType = 'Standard Room';
+          existing.floor = 1;
+          existing.floorName = 'Floor 1';
+          existing.bedType = 'Double';
+          existing.maxGuests = 2;
+          existing.amenities = expectedAmenities;
+          await existing.save();
+        }
+      }
+    }
   }
 }
 
-module.exports = { seedIfEmpty, cleanupSampleDataOnly, DEFAULT_12_ROOMS };
+module.exports = {
+  seedIfEmpty,
+  cleanupSampleDataOnly,
+  DEFAULT_12_ROOMS,
+  DEFAULT_EXPENSE_CATEGORIES,
+  STANDARD_FACILITIES_AC,
+  STANDARD_FACILITIES_NON_AC,
+};

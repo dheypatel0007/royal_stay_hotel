@@ -128,7 +128,7 @@ export default function CheckInPage() {
                     </div>
                     <div className="text-right">
                       <div className="text-xl font-black text-royal-800">Room {b.roomNumber}</div>
-                      <div className="text-xs font-semibold text-slate-500">{b.roomType}</div>
+                      <div className="text-xs font-semibold text-slate-500">{b.acType ? `${b.acType} Room` : b.roomType}</div>
                       <span
                         className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           r.housekeepingStatus === 'Clean'

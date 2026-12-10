@@ -1,6 +1,21 @@
 const mongoose = require('mongoose');
 const { createModel } = require('../db/connection');
 
+const DEFAULT_EXPENSE_CATEGORIES = [
+  'Electricity Bill',
+  'Water Bill',
+  'Grocery / Food',
+  'Employee Salary',
+  'Internet / Wi-Fi',
+  'Laundry',
+  'Cleaning Supplies',
+  'Room Maintenance',
+  'Repair Expenses',
+  'Hotel Supplies',
+  'Taxes and Government Charges',
+  'Other Expenses',
+];
+
 const hotelSettingsSchema = new mongoose.Schema(
   {
     hotelName: { type: String, required: true, default: 'ROYAL STAY HOTEL' },
@@ -11,6 +26,9 @@ const hotelSettingsSchema = new mongoose.Schema(
     checkInTime: { type: String, default: '12:00' },
     checkOutTime: { type: String, default: '11:00' },
     currencySymbol: { type: String, default: '₹' },
+    acRoomPrice: { type: Number, default: 2000, min: 0 },
+    nonAcRoomPrice: { type: Number, default: 1500, min: 0 },
+    expenseCategories: { type: [String], default: DEFAULT_EXPENSE_CATEGORIES },
     taxEnabled: { type: Boolean, default: false },
     taxRatePercent: { type: Number, default: 12 },
     gstNumber: { type: String, default: '' },

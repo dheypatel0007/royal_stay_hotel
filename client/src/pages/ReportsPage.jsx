@@ -153,16 +153,16 @@ export default function ReportsPage() {
           )}
         </div>
 
-        {/* Room Category Performance */}
+        {/* Room Option Performance */}
         <div className="card-premium overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 font-bold text-sm text-royal-800 uppercase tracking-wider">
-            Room Category Performance
+            Room Option Performance (AC vs Non-AC)
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="table-header">
                 <tr>
-                  <th className="text-left px-4 py-2.5">Category</th>
+                  <th className="text-left px-4 py-2.5">Room Option</th>
                   <th className="text-right px-4 py-2.5">Bookings</th>
                   <th className="text-right px-4 py-2.5">Nights</th>
                   <th className="text-right px-4 py-2.5">Billed Revenue</th>

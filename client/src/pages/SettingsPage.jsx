@@ -170,6 +170,26 @@ export default function SettingsPage() {
               <input className="input-field" value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </div>
             <div>
+              <label className="label-text">AC Room Price / Night ({form.currencySymbol || '₹'})</label>
+              <input
+                type="number"
+                min="0"
+                className="input-field font-bold"
+                value={form.acRoomPrice ?? 2000}
+                onChange={(e) => setForm({ ...form, acRoomPrice: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <label className="label-text">Non-AC Room Price / Night ({form.currencySymbol || '₹'})</label>
+              <input
+                type="number"
+                min="0"
+                className="input-field font-bold"
+                value={form.nonAcRoomPrice ?? 1500}
+                onChange={(e) => setForm({ ...form, nonAcRoomPrice: Number(e.target.value) })}
+              />
+            </div>
+            <div>
               <label className="label-text">Default Check-In Time (IST)</label>
               <input type="time" className="input-field" value={form.checkInTime || '12:00'} onChange={(e) => setForm({ ...form, checkInTime: e.target.value })} />
             </div>

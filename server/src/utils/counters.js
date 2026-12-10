@@ -3,6 +3,8 @@ const Transaction = require('../models/Transaction');
 const Invoice = require('../models/Invoice');
 const Customer = require('../models/Customer');
 const CustomerDocument = require('../models/CustomerDocument');
+const Expense = require('../models/Expense');
+const RecurringExpense = require('../models/RecurringExpense');
 const HotelSettings = require('../models/HotelSettings');
 const { toISTDateISO } = require('./istTime');
 
@@ -47,6 +49,14 @@ async function generateInvoiceNumber() {
   return generateUniqueCode(Invoice, 'invoiceNumber', prefix);
 }
 
+async function generateExpenseCode() {
+  return generateUniqueCode(Expense, 'expenseCode', 'EXP');
+}
+
+async function generateRecurringExpenseCode() {
+  return generateUniqueCode(RecurringExpense, 'ruleCode', 'REC');
+}
+
 module.exports = {
   formatDateKey,
   generateCustomerCode,
@@ -54,4 +64,6 @@ module.exports = {
   generateBookingCode,
   generateTransactionCode,
   generateInvoiceNumber,
+  generateExpenseCode,
+  generateRecurringExpenseCode,
 };

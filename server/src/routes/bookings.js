@@ -177,9 +177,12 @@ router.post('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, r
     }
 
     const nights = calculateNights(scheduleCheck.checkInISO, scheduleCheck.checkOutISO);
-    const rate = roomRatePerNight !== undefined ? Math.max(0, Number(roomRatePerNight)) : room.pricePerNight;
+    const rate =
+      req.user.role === 'ADMIN' && roomRatePerNight !== undefined && roomRatePerNight !== ''
+        ? Math.max(0, Number(roomRatePerNight))
+        : Number(room.pricePerNight);
     const roomCharges = nights * rate;
-    const cleanDiscount = Math.max(0, Number(discount) || 0);
+    const cleanDiscount = Math.min(roomCharges, Math.max(0, Number(discount) || 0));
     const taxable = Math.max(0, roomCharges - cleanDiscount);
     const taxAmount =
       settings && settings.taxEnabled && Number(settings.taxRatePercent) > 0
@@ -198,7 +201,8 @@ router.post('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, r
       customerId: customer._id,
       roomId: room._id,
       roomNumber: room.roomNumber,
-      roomType: room.roomType,
+      roomType: 'Standard Room',
+      acType: room.acType || 'AC',
       checkInDate: scheduleCheck.checkInInstant,
       expectedCheckOutDate: scheduleCheck.checkOutInstant,
       actualCheckInAt: isWalkIn ? scheduleCheck.checkInInstant : null,
@@ -688,7 +692,8 @@ router.post('/:id/change-room', authenticate, authorize('ADMIN', 'RECEPTIONIST')
 
     booking.roomId = newRoom._id;
     booking.roomNumber = newRoom.roomNumber;
-    booking.roomType = newRoom.roomType;
+    booking.roomType = 'Standard Room';
+    booking.acType = newRoom.acType || 'AC';
     await booking.save();
 
     await logActivity(req, 'CHANGE_ROOM', 'Booking', booking._id, `Changed ${booking.bookingCode} from Room ${oldRoomNumber} to Room ${newRoom.roomNumber}`);

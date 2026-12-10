@@ -39,6 +39,8 @@ router.get('/public', async (req, res) => {
     email: settings ? settings.email : 'DUMMY',
     contact: settings ? settings.contact : 'DUMMY',
     logoPath: settings ? settings.logoPath : '',
+    acRoomPrice: settings ? Number(settings.acRoomPrice ?? 2000) : 2000,
+    nonAcRoomPrice: settings ? Number(settings.nonAcRoomPrice ?? 1500) : 1500,
     dbMode: getDbMode(),
   });
 });
@@ -81,13 +83,38 @@ router.put('/', authenticate, authorize('ADMIN'), async (req, res) => {
       'aadhaarLegalAuthorization',
       'aadhaarAuthorizationNote',
       'backupIntervalHours',
+      'acRoomPrice',
+      'nonAcRoomPrice',
+      'expenseCategories',
     ];
+    const prevAcPrice = settings.acRoomPrice;
+    const prevNonAcPrice = settings.nonAcRoomPrice;
     for (const key of allowedFields) {
       if (req.body[key] !== undefined) {
-        settings[key] = req.body[key];
+        if (key === 'acRoomPrice' || key === 'nonAcRoomPrice') {
+          settings[key] = Math.max(0, Number(req.body[key]) || 0);
+        } else {
+          settings[key] = req.body[key];
+        }
       }
     }
     await settings.save();
+
+    if (
+      (req.body.acRoomPrice !== undefined && Number(settings.acRoomPrice) !== Number(prevAcPrice)) ||
+      (req.body.nonAcRoomPrice !== undefined && Number(settings.nonAcRoomPrice) !== Number(prevNonAcPrice))
+    ) {
+      const rooms = await Room.find({});
+      for (const r of rooms) {
+        if (r.acType === 'Non-AC' && req.body.nonAcRoomPrice !== undefined) {
+          r.pricePerNight = Number(settings.nonAcRoomPrice);
+          await r.save();
+        } else if (r.acType === 'AC' && req.body.acRoomPrice !== undefined) {
+          r.pricePerNight = Number(settings.acRoomPrice);
+          await r.save();
+        }
+      }
+    }
     await logActivity(req, 'UPDATE_SETTINGS', 'HotelSettings', settings._id, 'Updated hotel profile, invoice, or retention settings');
     res.json(settings);
   } catch (err) {

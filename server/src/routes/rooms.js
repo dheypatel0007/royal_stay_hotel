@@ -1,25 +1,36 @@
 const express = require('express');
 const Room = require('../models/Room');
 const Booking = require('../models/Booking');
+const HotelSettings = require('../models/HotelSettings');
 const HousekeepingLog = require('../models/HousekeepingLog');
 const { authenticate, authorize, logActivity } = require('../middleware/auth');
 const { findOverlappingBooking } = require('../utils/bookingMath');
+const { STANDARD_FACILITIES_AC, STANDARD_FACILITIES_NON_AC } = require('../seed');
 
 const router = express.Router();
 
 router.get('/', authenticate, async (req, res) => {
   try {
-    const { floor, roomType, status, acType, housekeepingStatus, checkInDate, expectedCheckOutDate } = req.query;
+    const { floor, status, acType, housekeepingStatus, checkInDate, expectedCheckOutDate } = req.query;
     let rooms = await Room.find({}).sort({ floor: 1, roomNumber: 1 });
 
     if (floor) rooms = rooms.filter((r) => String(r.floor) === String(floor));
-    if (roomType) rooms = rooms.filter((r) => r.roomType === roomType);
     if (status) rooms = rooms.filter((r) => r.status === status);
     if (acType) rooms = rooms.filter((r) => r.acType === acType);
     if (housekeepingStatus) rooms = rooms.filter((r) => r.housekeepingStatus === housekeepingStatus);
 
-    const activeBookings = await Booking.find({ status: { $in: ['Reserved', 'Checked-In'] } }).populate('customerId', 'fullName mobile');
+    const activeBookings = await Booking.find({ status: { $in: ['Reserved', 'Checked-In'] } })
+      .populate('customerId', 'fullName mobile')
+      .sort({ checkInDate: 1 });
     const bookingMap = new Map(activeBookings.map((b) => [String(b._id), b]));
+    const firstBookingByRoom = new Map();
+    for (const b of activeBookings) {
+      const rid = String(b.roomId?._id || b.roomId || '');
+      if (!rid) continue;
+      if (b.status === 'Checked-In' || !firstBookingByRoom.has(rid)) {
+        firstBookingByRoom.set(rid, b);
+      }
+    }
 
     const enriched = [];
     for (const r of rooms) {
@@ -31,13 +42,24 @@ router.get('/', authenticate, async (req, res) => {
         if (overlap) isAvailableForDates = false;
       }
 
-      const activeBooking = r.currentBookingId ? bookingMap.get(String(r.currentBookingId)) : null;
+      const activeBooking =
+        (r.currentBookingId ? bookingMap.get(String(r.currentBookingId)) : null) ||
+        firstBookingByRoom.get(String(r._id)) ||
+        null;
+
       enriched.push({
         ...plain,
-        floorName: plain.floorName || `Floor ${plain.floor || 1}`,
+        roomType: 'Standard Room',
+        floor: 1,
+        floorName: 'Floor 1',
+        bedType: 'Double',
+        maxGuests: 2,
         isAvailableForDates,
         activeGuestName: activeBooking && activeBooking.customerId ? activeBooking.customerId.fullName : null,
         activeBookingCode: activeBooking ? activeBooking.bookingCode : null,
+        activeBookingStatus: activeBooking ? activeBooking.status : null,
+        activeCheckInDate: activeBooking ? (activeBooking.actualCheckInAt || activeBooking.checkInDate) : null,
+        activeCheckOutDate: activeBooking ? activeBooking.expectedCheckOutDate : null,
       });
     }
 
@@ -47,9 +69,55 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
+// Admin updates global AC / Non-AC nightly pricing across all matching rooms
+router.patch('/pricing', authenticate, authorize('ADMIN'), async (req, res) => {
+  try {
+    const { acRoomPrice, nonAcRoomPrice } = req.body || {};
+    let settings = await HotelSettings.findOne();
+    if (!settings) settings = await HotelSettings.create({});
+
+    if (acRoomPrice !== undefined) {
+      const n = Number(acRoomPrice);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: 'AC room price must be zero or positive.' });
+      settings.acRoomPrice = n;
+    }
+    if (nonAcRoomPrice !== undefined) {
+      const n = Number(nonAcRoomPrice);
+      if (!Number.isFinite(n) || n < 0) return res.status(400).json({ message: 'Non-AC room price must be zero or positive.' });
+      settings.nonAcRoomPrice = n;
+    }
+    await settings.save();
+
+    const rooms = await Room.find({});
+    for (const r of rooms) {
+      r.pricePerNight = r.acType === 'Non-AC' ? Number(settings.nonAcRoomPrice) : Number(settings.acRoomPrice);
+      await r.save();
+    }
+
+    await logActivity(
+      req,
+      'UPDATE_ROOM_PRICING',
+      'HotelSettings',
+      settings._id,
+      `Updated room pricing: AC ₹${settings.acRoomPrice}/night, Non-AC ₹${settings.nonAcRoomPrice}/night`
+    );
+
+    res.json({
+      acRoomPrice: settings.acRoomPrice,
+      nonAcRoomPrice: settings.nonAcRoomPrice,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.post('/', authenticate, authorize('ADMIN'), async (req, res) => {
   try {
-    const { roomNumber, floor = 1, floorName = 'Floor 1', roomType, acType, bedType, pricePerNight, maxGuests, amenities, notes } = req.body || {};
+    const existingCount = await Room.countDocuments({});
+    if (existingCount >= 12) {
+      return res.status(400).json({ message: 'ROYAL STAY HOTEL has a fixed layout of 12 identical standard rooms (101–112) on Floor 1.' });
+    }
+    const { roomNumber, acType = 'AC', pricePerNight, notes } = req.body || {};
     if (!roomNumber || pricePerNight === undefined) {
       return res.status(400).json({ message: 'Room number and price per night are required.' });
     }
@@ -58,23 +126,23 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res) => {
     if (existing) {
       return res.status(409).json({ message: `Room ${cleanNum} already exists. Duplicate room numbers are not allowed.` });
     }
-
+    const safeAc = acType === 'Non-AC' ? 'Non-AC' : 'AC';
     const room = await Room.create({
       roomNumber: cleanNum,
-      floor: Number(floor) || 1,
-      floorName: String(floorName || `Floor ${Number(floor) || 1}`).trim(),
-      roomType: roomType || 'Deluxe',
-      acType: acType || 'AC',
-      bedType: bedType || 'Queen',
+      floor: 1,
+      floorName: 'Floor 1',
+      roomType: 'Standard Room',
+      acType: safeAc,
+      bedType: 'Double',
       pricePerNight: Math.max(0, Number(pricePerNight)),
-      maxGuests: Math.max(1, Number(maxGuests) || 2),
+      maxGuests: 2,
       status: 'Available',
       housekeepingStatus: 'Clean',
-      amenities: Array.isArray(amenities) ? amenities : ['AC', 'TV', 'Wi-Fi'],
+      amenities: safeAc === 'AC' ? STANDARD_FACILITIES_AC : STANDARD_FACILITIES_NON_AC,
       notes: notes || '',
       isSampleData: false,
     });
-    await logActivity(req, 'CREATE_ROOM', 'Room', room._id, `Added Room ${room.roomNumber} (${room.roomType})`);
+    await logActivity(req, 'CREATE_ROOM', 'Room', room._id, `Added Room ${room.roomNumber} (${room.acType})`);
     res.status(201).json(room);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -86,31 +154,63 @@ router.put('/:id', authenticate, authorize('ADMIN'), async (req, res) => {
     const room = await Room.findById(req.params.id);
     if (!room) return res.status(404).json({ message: 'Room not found.' });
 
-    if (req.body.roomNumber !== undefined) {
-      const nextNum = String(req.body.roomNumber).trim();
-      if (!nextNum) return res.status(400).json({ message: 'Room number cannot be empty.' });
-      if (nextNum !== room.roomNumber) {
-        const dup = await Room.findOne({ roomNumber: nextNum });
-        if (dup && String(dup._id) !== String(room._id)) {
-          return res.status(409).json({ message: `Room number ${nextNum} already exists.` });
-        }
-        room.roomNumber = nextNum;
+    const settings = await HotelSettings.findOne();
+    const prevAc = room.acType;
+
+    if (req.body.acType !== undefined) {
+      if (!['AC', 'Non-AC'].includes(req.body.acType)) {
+        return res.status(400).json({ message: 'AC option must be AC or Non-AC.' });
       }
+      room.acType = req.body.acType;
+      room.amenities = room.acType === 'AC' ? STANDARD_FACILITIES_AC : STANDARD_FACILITIES_NON_AC;
     }
 
-    const fields = ['floor', 'floorName', 'roomType', 'acType', 'bedType', 'pricePerNight', 'maxGuests', 'status', 'housekeepingStatus', 'amenities', 'notes'];
-    for (const f of fields) {
-      if (req.body[f] !== undefined) {
-        if (f === 'pricePerNight') room[f] = Math.max(0, Number(req.body[f]));
-        else if (f === 'maxGuests' || f === 'floor') room[f] = Math.max(1, Number(req.body[f]));
-        else room[f] = req.body[f];
+    if (req.body.pricePerNight !== undefined && req.body.pricePerNight !== '') {
+      const p = Number(req.body.pricePerNight);
+      if (!Number.isFinite(p) || p < 0) return res.status(400).json({ message: 'Room price must be zero or positive.' });
+      // If acType changed and price matches previous default, update to new acType's configured price
+      if (req.body.acType && req.body.acType !== prevAc && req.body.syncPriceWithAcType !== false) {
+        room.pricePerNight =
+          room.acType === 'Non-AC'
+            ? Number(settings?.nonAcRoomPrice ?? p)
+            : Number(settings?.acRoomPrice ?? p);
+      } else {
+        room.pricePerNight = p;
       }
+    } else if (req.body.acType && req.body.acType !== prevAc) {
+      room.pricePerNight =
+        room.acType === 'Non-AC'
+          ? Number(settings?.nonAcRoomPrice ?? 1500)
+          : Number(settings?.acRoomPrice ?? 2000);
     }
+
+    if (req.body.status !== undefined) {
+      if (!['Available', 'Occupied', 'Reserved', 'Cleaning', 'Maintenance'].includes(req.body.status)) {
+        return res.status(400).json({ message: 'Invalid room status.' });
+      }
+      room.status = req.body.status;
+    }
+    if (req.body.housekeepingStatus !== undefined) {
+      if (!['Dirty', 'Cleaning', 'Clean', 'Maintenance'].includes(req.body.housekeepingStatus)) {
+        return res.status(400).json({ message: 'Invalid housekeeping status.' });
+      }
+      room.housekeepingStatus = req.body.housekeepingStatus;
+    }
+    if (req.body.notes !== undefined) {
+      room.notes = String(req.body.notes || '');
+    }
+
+    room.roomType = 'Standard Room';
+    room.floor = 1;
+    room.floorName = 'Floor 1';
+    room.bedType = 'Double';
+    room.maxGuests = 2;
+
     if (room.status === 'Maintenance') room.housekeepingStatus = 'Maintenance';
     else if (room.status === 'Available' && room.housekeepingStatus === 'Maintenance') room.housekeepingStatus = 'Clean';
 
     await room.save();
-    await logActivity(req, 'UPDATE_ROOM', 'Room', room._id, `Admin updated Room ${room.roomNumber} (${room.roomType}, ₹${room.pricePerNight})`);
+    await logActivity(req, 'UPDATE_ROOM', 'Room', room._id, `Admin updated Room ${room.roomNumber} (${room.acType} Room, ₹${room.pricePerNight}, ${room.status})`);
     res.json(room);
   } catch (err) {
     res.status(500).json({ message: err.message });

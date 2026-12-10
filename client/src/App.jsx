@@ -17,6 +17,7 @@ import ReceptionRegisterPage from './pages/ReceptionRegisterPage';
 import DailyCashReportPage from './pages/DailyCashReportPage';
 import HousekeepingPage from './pages/HousekeepingPage';
 import ReportsPage from './pages/ReportsPage';
+import ExpensesPage from './pages/ExpensesPage';
 import BackupRestorePage from './pages/BackupRestorePage';
 import SettingsPage from './pages/SettingsPage';
 
@@ -161,6 +162,14 @@ function AppRoutes() {
                   element={
                     <ProtectedRoute roles={['ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST']}>
                       <HousekeepingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/expenses"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'ACCOUNTANT']}>
+                      <ExpensesPage />
                     </ProtectedRoute>
                   }
                 />

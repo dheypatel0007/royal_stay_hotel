@@ -436,7 +436,7 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
                       <option value="">Select Clean & Available Room</option>
                       {rooms.map((r) => (
                         <option key={r._id} value={r._id}>
-                          Room {r.roomNumber} — {r.roomType} ({r.acType})
+                          Room {r.roomNumber} — {r.acType} Room (Standard)
                         </option>
                       ))}
                     </select>

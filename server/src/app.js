@@ -20,6 +20,7 @@ const searchRoutes = require('./routes/search');
 const documentRoutes = require('./routes/documents');
 const backupRoutes = require('./routes/backups');
 const exportRoutes = require('./routes/exports');
+const expenseRoutes = require('./routes/expenses');
 const { getDbMode } = require('./db/connection');
 
 function buildCorsOptions() {
@@ -107,6 +108,7 @@ function createApp() {
   app.use('/api/documents', documentRoutes);
   app.use('/api/backups', backupRoutes);
   app.use('/api/exports', exportRoutes);
+  app.use('/api/expenses', expenseRoutes);
 
   // Never fall through to SPA HTML for unknown API routes
   app.use('/api', (req, res) => {
