@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const multer = require('multer');
 const Customer = require('../models/Customer');
 const CustomerDocument = require('../models/CustomerDocument');
@@ -8,10 +9,11 @@ const Booking = require('../models/Booking');
 const Transaction = require('../models/Transaction');
 const Invoice = require('../models/Invoice');
 const HotelSettings = require('../models/HotelSettings');
-const { authenticate, authorize, logActivity } = require('../middleware/auth');
+const { authenticate, authorize, isRoleAuthorized, logActivity } = require('../middleware/auth');
+const { validateIdParams } = require('../middleware/security');
 const { toISTDateISO } = require('../utils/istTime');
-const { validateAndNormalizeIdProof, validateAadhaarDocumentPolicy } = require('../utils/idProofValidator');
-const { validateUploadedIdentityFile } = require('../utils/fileValidator');
+const { VALID_ID_TYPES, validateAndNormalizeIdProof, validateAadhaarDocumentPolicy } = require('../utils/idProofValidator');
+const { MAX_DOCUMENT_BYTES, validateUploadedIdentityFile } = require('../utils/fileValidator');
 const { generateCustomerCode, generateDocumentCode } = require('../utils/counters');
 const { putEncryptedObject, getDecryptedObject, deleteEncryptedObject } = require('../utils/objectStorage');
 
@@ -19,18 +21,53 @@ const router = express.Router();
 
 const LEGACY_DOCS_DIR = path.join(__dirname, '../../uploads/id-proofs');
 
+const ALLOWED_UPLOAD_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+  'application/octet-stream',
+  '',
+]);
+
 const uploadMemory = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: MAX_DOCUMENT_BYTES },
   fileFilter: (_, file, cb) => {
-    if (/^(image\/(png|jpe?g)|application\/pdf)$/i.test(file.mimetype)) cb(null, true);
-    else {
-      const err = new Error('Document must be JPG, JPEG, PNG, or PDF (max 10 MB).');
+    const mime = String(file.mimetype || '').toLowerCase();
+    if (ALLOWED_UPLOAD_MIMES.has(mime)) {
+      cb(null, true);
+    } else {
+      const err = new Error('Unsupported file format. Please upload PDF, JPG, JPEG, PNG, WEBP, or HEIC.');
       err.status = 400;
       cb(err);
     }
   },
 });
+
+function sanitizeDocMetadata(doc) {
+  if (!doc) return null;
+  const plain = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  return {
+    _id: String(plain._id),
+    documentCode: plain.documentCode,
+    customerId: String(plain.customerId),
+    documentType: plain.documentType,
+    aadhaarMaskStatus: plain.aadhaarMaskStatus || 'Not Applicable',
+    originalName: plain.originalName || '',
+    fileFormat: plain.fileFormat || '',
+    mimeType: plain.mimeType || '',
+    sizeBytes: Number(plain.sizeBytes) || 0,
+    encrypted: Boolean(plain.encrypted !== false),
+    uploadDate: plain.uploadDate || plain.createdAt,
+    uploadedByName: plain.uploadedByName || '',
+    verificationStatus: plain.verificationStatus || 'Pending',
+    retentionUntil: plain.retentionUntil || null,
+  };
+}
 
 function maskIdProofNumber(raw) {
   const s = String(raw || '').trim();
@@ -155,12 +192,12 @@ router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST')
     const [customers, bookings, docs, settings] = await Promise.all([
       Customer.find({}).sort({ createdAt: -1 }),
       Booking.find({}).sort({ checkInDate: -1, createdAt: -1 }),
-      CustomerDocument.find({ isDeleted: { $ne: true } }),
+      CustomerDocument.find({ isDeleted: { $ne: true } }).sort({ uploadDate: -1 }),
       HotelSettings.findOne(),
     ]);
 
     const authorizedRoles = settings?.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
-    const canSearchByIdNumber = authorizedRoles.includes(req.user.role);
+    const canSearchByIdNumber = isRoleAuthorized(req.user.role, authorizedRoles);
 
     const rangeStart = getRangeStartISO(range, startDate);
     const rangeEnd = range === 'custom' && endDate ? toISTDateISO(endDate) : '';
@@ -185,6 +222,8 @@ router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST')
     for (const c of customers) {
       const custBookings = bookingsByCustomer.get(String(c._id)) || [];
       const custDocs = docsByCustomer.get(String(c._id)) || [];
+      const sanitizedDocs = custDocs.map(sanitizeDocMetadata);
+      const latestDoc = sanitizedDocs[0] || null;
       const hasDoc = custDocs.length > 0 || Boolean(c.idDocumentPath);
       const regISO = toISTDateISO(c.createdAt);
       const baseRecord = {
@@ -199,8 +238,14 @@ router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST')
         idProofExceptionReason: c.idProofExceptionReason || '',
         hasDocument: hasDoc,
         documentStatus: hasDoc ? 'Uploaded' : 'Not Uploaded',
-        latestDocumentId: custDocs[0] ? String(custDocs[0]._id) : '',
-        idDocumentOriginalName: (custDocs[0] && custDocs[0].originalName) || c.idDocumentOriginalName || '',
+        latestDocumentId: latestDoc ? latestDoc._id : '',
+        latestDocument: latestDoc,
+        documentsCount: sanitizedDocs.length,
+        documentType: latestDoc?.documentType || c.idProofType,
+        documentUploadDate: latestDoc?.uploadDate || (hasDoc ? c.createdAt : null),
+        idDocumentOriginalName: latestDoc?.originalName || c.idDocumentOriginalName || '',
+        idDocumentMimeType: latestDoc?.mimeType || c.idDocumentMimeType || '',
+        aadhaarMaskStatus: latestDoc?.aadhaarMaskStatus || 'Not Applicable',
         registrationDate: c.createdAt,
         _rawIdForAuthorizedSearch: canSearchByIdNumber ? String(c.idProofNumber || '').toLowerCase() : '',
       };
@@ -280,7 +325,7 @@ router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, re
       HotelSettings.findOne(),
     ]);
     const authorizedRoles = settings?.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
-    const canSearchId = authorizedRoles.includes(req.user.role);
+    const canSearchId = isRoleAuthorized(req.user.role, authorizedRoles);
 
     const filtered = q
       ? allCustomers.filter(
@@ -314,7 +359,7 @@ router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, re
   }
 });
 
-router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, res) => {
+router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), validateIdParams('id'), async (req, res) => {
   try {
     const customer = await Customer.findById(req.params.id);
     if (!customer) return res.status(404).json({ message: 'Customer not found.' });
@@ -352,18 +397,18 @@ router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req,
       roomHistory,
       transactions,
       invoices,
-      documents,
+      documents: documents.map(sanitizeDocMetadata),
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.post('/:id/reveal-id', authenticate, async (req, res) => {
+router.post('/:id/reveal-id', authenticate, validateIdParams('id'), async (req, res) => {
   try {
     const settings = await HotelSettings.findOne();
     const allowedRoles = settings?.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
-    if (!allowedRoles.includes(req.user.role)) {
+    if (!isRoleAuthorized(req.user.role, allowedRoles)) {
       return res.status(403).json({
         message: `Full ID Proof access is restricted to: ${allowedRoles.join(', ')}.`,
       });
@@ -625,12 +670,12 @@ router.post('/:id/data-request', authenticate, authorize('ADMIN', 'RECEPTIONIST'
   }
 });
 
-// Protected ID document viewer (supports encrypted vault + legacy fallback, never publicly exposed)
-router.get('/:id/document', authenticate, async (req, res) => {
+// Protected ID document viewer (supports encrypted storage + legacy fallback, never publicly exposed)
+router.get('/:id/document', authenticate, validateIdParams('id'), async (req, res) => {
   try {
     const settings = await HotelSettings.findOne();
     const allowedRoles = settings?.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
-    if (!allowedRoles.includes(req.user.role)) {
+    if (!isRoleAuthorized(req.user.role, allowedRoles)) {
       return res.status(403).json({
         message: `Access denied. Uploaded ID proof documents are restricted to: ${allowedRoles.join(', ')}.`,
       });
@@ -647,8 +692,10 @@ router.get('/:id/document', authenticate, async (req, res) => {
       const plainBuffer = await getDecryptedObject(latestVaultDoc.storageProvider, latestVaultDoc.storageReference);
       await logActivity(req, 'VIEW_ID_DOCUMENT', 'CustomerDocument', latestVaultDoc._id, `Viewed encrypted document ${latestVaultDoc.documentCode} for ${customer.fullName}`);
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       if (latestVaultDoc.mimeType) res.setHeader('Content-Type', latestVaultDoc.mimeType);
-      res.setHeader('Content-Disposition', `inline; filename="${latestVaultDoc.originalName || latestVaultDoc.documentCode}"`);
+      const disp = String(req.query.download || '') === '1' ? 'attachment' : 'inline';
+      res.setHeader('Content-Disposition', `${disp}; filename="${latestVaultDoc.originalName || latestVaultDoc.documentCode}"`);
       return res.send(plainBuffer);
     }
 
@@ -663,12 +710,310 @@ router.get('/:id/document', authenticate, async (req, res) => {
     }
     await logActivity(req, 'VIEW_ID_DOCUMENT', 'Customer', customer._id, `Viewed protected ID document for ${customer.fullName}`);
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (customer.idDocumentMimeType) res.setHeader('Content-Type', customer.idDocumentMimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${customer.idDocumentOriginalName || safeFile}"`);
+    const disp = String(req.query.download || '') === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disp}; filename="${customer.idDocumentOriginalName || safeFile}"`);
     res.sendFile(fullPath);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
+// Upload one or multiple identity documents directly from ID Proof Records
+router.post(
+  '/:id/documents',
+  authenticate,
+  authorize('ADMIN', 'RECEPTIONIST'),
+  validateIdParams('id'),
+  uploadMemory.fields([
+    { name: 'documents', maxCount: 10 },
+    { name: 'idDocument', maxCount: 1 },
+    { name: 'document', maxCount: 1 },
+  ]),
+  async (req, res) => {
+    try {
+      const customer = await Customer.findById(req.params.id);
+      if (!customer) return res.status(404).json({ message: 'Customer not found.' });
+
+      const files = [
+        ...((req.files && req.files.documents) || []),
+        ...((req.files && req.files.idDocument) || []),
+        ...((req.files && req.files.document) || []),
+      ];
+      if (files.length === 0) {
+        return res.status(400).json({ message: 'Please select at least one document file to upload.' });
+      }
+
+      const rawType = String((req.body && req.body.documentType) || customer.idProofType || 'Aadhaar Card').trim();
+      const docTypeForUpload = rawType === 'Other' ? 'Other Government ID' : rawType;
+      if (!VALID_ID_TYPES.includes(docTypeForUpload)) {
+        return res.status(400).json({ message: 'Please select a valid identity document type.' });
+      }
+
+      const settings = await HotelSettings.findOne();
+      const aadhaarPolicy = validateAadhaarDocumentPolicy({
+        documentType: docTypeForUpload,
+        aadhaarMaskStatus: req.body && req.body.aadhaarMaskStatus,
+        aadhaarLegalAuthorization: Boolean(settings?.aadhaarLegalAuthorization),
+      });
+      if (!aadhaarPolicy.valid) {
+        return res.status(400).json({ message: aadhaarPolicy.message });
+      }
+
+      // Validate all files and compute checksums before saving anything
+      const validatedFiles = [];
+      const batchChecksums = new Set();
+      for (const file of files) {
+        const fileCheck = validateUploadedIdentityFile(file);
+        if (!fileCheck.valid) {
+          return res.status(400).json({ message: `${file.originalname || 'File'}: ${fileCheck.message}` });
+        }
+        const sha = crypto.createHash('sha256').update(file.buffer).digest('hex');
+        if (batchChecksums.has(sha)) {
+          return res.status(400).json({ message: `Duplicate file in batch: "${file.originalname}" appears more than once.` });
+        }
+        batchChecksums.add(sha);
+        validatedFiles.push({ file, fileCheck, sha });
+      }
+
+      const existingDocs = await CustomerDocument.find({
+        customerId: String(customer._id),
+        isDeleted: { $ne: true },
+      });
+      const existingChecksums = new Set(existingDocs.map((d) => d.sha256Checksum).filter(Boolean));
+      for (const item of validatedFiles) {
+        if (existingChecksums.has(item.sha)) {
+          return res.status(409).json({
+            message: `"${item.file.originalname || 'This file'}" has already been uploaded for this customer.`,
+          });
+        }
+      }
+
+      const uploaded = [];
+      for (const item of validatedFiles) {
+        const docMeta = await storeEncryptedCustomerDoc({
+          customer,
+          file: item.file,
+          fileCheck: item.fileCheck,
+          documentType: aadhaarPolicy.normalizedDocType,
+          aadhaarMaskStatus: aadhaarPolicy.aadhaarMaskStatus,
+          req,
+          settings,
+          replaceExisting: false,
+        });
+        uploaded.push(sanitizeDocMetadata(docMeta));
+      }
+
+      await logActivity(
+        req,
+        'UPLOAD_ID_DOCUMENTS',
+        'Customer',
+        customer._id,
+        `Uploaded ${uploaded.length} encrypted ${aadhaarPolicy.normalizedDocType} file(s) for ${customer.fullName}`
+      );
+
+      res.status(201).json({
+        message: `${uploaded.length} document(s) encrypted and saved.`,
+        documents: uploaded,
+      });
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  }
+);
+
+// Stream a specific customer identity document (authenticated + role-checked)
+router.get('/:id/documents/:docId/file', authenticate, validateIdParams('id', 'docId'), async (req, res) => {
+  try {
+    const settings = await HotelSettings.findOne();
+    const allowedRoles = settings?.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
+    if (!isRoleAuthorized(req.user.role, allowedRoles)) {
+      return res.status(403).json({
+        message: `Access denied. Uploaded ID proof documents are restricted to: ${allowedRoles.join(', ')}.`,
+      });
+    }
+
+    const doc = await CustomerDocument.findById(req.params.docId);
+    if (!doc || doc.isDeleted || String(doc.customerId) !== String(req.params.id)) {
+      return res.status(404).json({ message: 'Identity document not found.' });
+    }
+
+    const plainBuffer = await getDecryptedObject(doc.storageProvider, doc.storageReference);
+    await logActivity(req, 'VIEW_ID_DOCUMENT', 'CustomerDocument', doc._id, `Accessed ${doc.documentCode} (${doc.documentType})`);
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (doc.mimeType) res.setHeader('Content-Type', doc.mimeType);
+    const disp = String(req.query.download || '') === '1' ? 'attachment' : 'inline';
+    res.setHeader('Content-Disposition', `${disp}; filename="${doc.originalName || doc.documentCode}"`);
+    return res.send(plainBuffer);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Replace a specific uploaded customer identity document
+router.put(
+  '/:id/documents/:docId',
+  authenticate,
+  authorize('ADMIN', 'RECEPTIONIST'),
+  validateIdParams('id', 'docId'),
+  uploadMemory.single('document'),
+  async (req, res) => {
+    try {
+      const [customer, doc, settings] = await Promise.all([
+        Customer.findById(req.params.id),
+        CustomerDocument.findById(req.params.docId),
+        HotelSettings.findOne(),
+      ]);
+      if (!customer) return res.status(404).json({ message: 'Customer not found.' });
+      if (!doc || doc.isDeleted || String(doc.customerId) !== String(req.params.id)) {
+        return res.status(404).json({ message: 'Document not found.' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: 'Please select a replacement document file.' });
+      }
+
+      const fileCheck = validateUploadedIdentityFile(req.file);
+      if (!fileCheck.valid) {
+        return res.status(400).json({ message: fileCheck.message });
+      }
+
+      const rawNextType = String((req.body && req.body.documentType) || doc.documentType).trim();
+      const nextType = rawNextType === 'Other' ? 'Other Government ID' : rawNextType;
+      if (!VALID_ID_TYPES.includes(nextType)) {
+        return res.status(400).json({ message: 'Please select a valid identity document type.' });
+      }
+
+      const aadhaarPolicy = validateAadhaarDocumentPolicy({
+        documentType: nextType,
+        aadhaarMaskStatus: (req.body && req.body.aadhaarMaskStatus) || doc.aadhaarMaskStatus,
+        aadhaarLegalAuthorization: Boolean(settings?.aadhaarLegalAuthorization),
+      });
+      if (!aadhaarPolicy.valid) {
+        return res.status(400).json({ message: aadhaarPolicy.message });
+      }
+
+      const ext = path.extname(req.file.originalname) || '.bin';
+      const objectKey = `cust-${customer._id}-${Date.now()}${ext}`;
+      const stored = await putEncryptedObject(objectKey, req.file.buffer);
+      const oldProvider = doc.storageProvider;
+      const oldReference = doc.storageReference;
+
+      doc.documentType = aadhaarPolicy.normalizedDocType;
+      doc.aadhaarMaskStatus = aadhaarPolicy.aadhaarMaskStatus;
+      doc.storageProvider = stored.storageProvider;
+      doc.storageReference = stored.storageReference;
+      doc.originalName = req.file.originalname;
+      doc.fileFormat = fileCheck.fileFormat;
+      doc.mimeType = fileCheck.normalizedMime;
+      doc.sizeBytes = fileCheck.sizeBytes;
+      doc.sha256Checksum = stored.checksum;
+      doc.encrypted = true;
+      doc.uploadDate = new Date();
+      doc.uploadedBy = req.user.id;
+      doc.uploadedByName = req.user.name;
+      doc.verificationStatus = 'Pending';
+      await doc.save();
+
+      if (oldReference) {
+        await deleteEncryptedObject(oldProvider, oldReference);
+      }
+
+      customer.idDocumentPath = doc.storageReference;
+      customer.idDocumentOriginalName = req.file.originalname;
+      customer.idDocumentMimeType = fileCheck.normalizedMime;
+      await customer.save();
+
+      await logActivity(
+        req,
+        'REPLACE_ID_DOCUMENT',
+        'CustomerDocument',
+        doc._id,
+        `Replaced ${doc.documentCode} (${doc.documentType}) for ${customer.fullName}`
+      );
+      res.json(sanitizeDocMetadata(doc));
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  }
+);
+
+// Update verification status on a customer document
+router.patch(
+  '/:id/documents/:docId/verify',
+  authenticate,
+  authorize('ADMIN', 'RECEPTIONIST'),
+  validateIdParams('id', 'docId'),
+  async (req, res) => {
+    try {
+      const doc = await CustomerDocument.findById(req.params.docId);
+      if (!doc || doc.isDeleted || String(doc.customerId) !== String(req.params.id)) {
+        return res.status(404).json({ message: 'Document not found.' });
+      }
+      const { verificationStatus } = req.body || {};
+      if (!['Pending', 'Verified', 'Rejected'].includes(verificationStatus)) {
+        return res.status(400).json({ message: 'Invalid verification status.' });
+      }
+      doc.verificationStatus = verificationStatus;
+      doc.verifiedBy = req.user.id;
+      doc.verifiedAt = new Date();
+      await doc.save();
+      await logActivity(req, 'VERIFY_ID_DOCUMENT', 'CustomerDocument', doc._id, `Marked ${doc.documentCode} as ${verificationStatus}`);
+      res.json(sanitizeDocMetadata(doc));
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  }
+);
+
+// Admin-only audited deletion of a customer identity document
+router.delete(
+  '/:id/documents/:docId',
+  authenticate,
+  authorize('ADMIN'),
+  validateIdParams('id', 'docId'),
+  async (req, res) => {
+    try {
+      const doc = await CustomerDocument.findById(req.params.docId);
+      if (!doc || doc.isDeleted || String(doc.customerId) !== String(req.params.id)) {
+        return res.status(404).json({ message: 'Document not found.' });
+      }
+      const reason = String((req.body && req.body.reason) || (req.query && req.query.reason) || '').trim();
+      if (!reason) {
+        return res.status(400).json({ message: 'A deletion reason is required for the audit log.' });
+      }
+
+      await deleteEncryptedObject(doc.storageProvider, doc.storageReference);
+      doc.isDeleted = true;
+      doc.deletedAt = new Date();
+      doc.deletedByName = req.user.name;
+      doc.deletionReason = reason;
+      await doc.save();
+
+      const customer = await Customer.findById(doc.customerId);
+      if (customer) {
+        const remaining = await CustomerDocument.find({ customerId: String(customer._id), isDeleted: { $ne: true } }).sort({ uploadDate: -1 });
+        const nextLatest = remaining[0] || null;
+        customer.idDocumentPath = nextLatest ? nextLatest.storageReference : '';
+        customer.idDocumentOriginalName = nextLatest ? nextLatest.originalName : '';
+        customer.idDocumentMimeType = nextLatest ? nextLatest.mimeType : '';
+        await customer.save();
+      }
+
+      await logActivity(
+        req,
+        'DELETE_ID_DOCUMENT',
+        'CustomerDocument',
+        doc._id,
+        `Deleted ${doc.documentCode} (${doc.documentType}) for ${customer ? customer.fullName : doc.customerId}. Reason: ${reason}`
+      );
+      res.json({ message: `Document ${doc.documentCode} permanently removed and audited.` });
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  }
+);
 
 module.exports = router;

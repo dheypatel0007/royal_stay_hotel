@@ -1,10 +1,27 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { IdCard, Eye, ShieldCheck, FileText, Lock, X, Edit, History } from 'lucide-react';
-import { apiFetch, authUrl, formatDate } from '../lib/api';
-import { ID_PROOF_OPTIONS } from '../lib/idProofValidator';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import {
+  IdCard,
+  Eye,
+  ShieldCheck,
+  FileText,
+  Lock,
+  X,
+  Edit,
+  History,
+  Upload,
+  RefreshCw,
+  Trash2,
+  Download,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+} from 'lucide-react';
+import { apiFetch, apiUploadWithProgress, formatDate, formatDateTime, getToken, resolveApiUrl } from '../lib/api';
+import { ID_PROOF_OPTIONS, isAadhaarOption } from '../lib/idProofValidator';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 import CustomerFormModal from '../components/CustomerFormModal';
+import DocumentUploadZone from '../components/DocumentUploadZone';
 import { PaginationBar, SortHeader, useTableState } from '../components/Pagination';
 
 const DATE_RANGES = [
@@ -19,7 +36,7 @@ const DATE_RANGES = [
 ];
 
 export default function CustomerIdRecordsPage() {
-  const { user, showToast } = useAuth();
+  const { user, settings, showToast } = useAuth();
   const [range, setRange] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -27,11 +44,34 @@ export default function CustomerIdRecordsPage() {
   const [docStatus, setDocStatus] = useState('all');
   const [q, setQ] = useState('');
   const [records, setRecords] = useState([]);
-  const [policy, setPolicy] = useState({ idProofRetentionDays: 730, idProofAutoPurgeEnabled: false, idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'] });
+  const [customers, setCustomers] = useState([]);
+  const [policy, setPolicy] = useState({
+    idProofRetentionDays: 730,
+    idProofAutoPurgeEnabled: false,
+    idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'],
+    aadhaarLegalAuthorization: false,
+  });
   const [loading, setLoading] = useState(true);
   const [revealedMap, setRevealedMap] = useState({});
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [editingCustomer, setEditingCustomer] = useState(null);
+
+  // Upload / Replace Document Modal
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploadCustId, setUploadCustId] = useState('');
+  const [replacingDoc, setReplacingDoc] = useState(null);
+  const [uploadDocType, setUploadDocType] = useState('Aadhaar Card');
+  const [uploadAadhaarMask, setUploadAadhaarMask] = useState('Masked');
+  const [uploadFiles, setUploadFiles] = useState([]);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState('');
+  const uploadLockRef = useRef(false);
+
+  // Secure In-Memory Blob Preview State
+  const [previewDoc, setPreviewDoc] = useState(null); // { doc, blobUrl, mimeType }
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
@@ -42,9 +82,13 @@ export default function CustomerIdRecordsPage() {
         if (startDate) params.set('startDate', startDate);
         if (endDate) params.set('endDate', endDate);
       }
-      const res = await apiFetch(`/api/customers/id-proof-records?${params.toString()}`);
+      const [res, custList] = await Promise.all([
+        apiFetch(`/api/customers/id-proof-records?${params.toString()}`),
+        apiFetch('/api/customers'),
+      ]);
       setRecords(res.records || []);
       if (res.retentionPolicy) setPolicy(res.retentionPolicy);
+      setCustomers(Array.isArray(custList) ? custList : []);
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -56,9 +100,115 @@ export default function CustomerIdRecordsPage() {
     loadRecords();
   }, [loadRecords]);
 
+  useEffect(() => {
+    return () => {
+      if (previewDoc?.blobUrl) URL.revokeObjectURL(previewDoc.blobUrl);
+    };
+  }, [previewDoc]);
+
   const table = useTableState(records, 'registrationDate', 'desc', 10);
-  const isAuthorizedForDocs = (policy.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST']).includes(user?.role);
-  const canEdit = ['ADMIN', 'RECEPTIONIST'].includes(user?.role);
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
+  const authorizedRoles = policy.idProofAuthorizedRoles || ['ADMIN', 'RECEPTIONIST'];
+  const isAuthorizedForDocs =
+    isAdmin || authorizedRoles.includes(user?.role);
+  const canEdit = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(user?.role);
+  const aadhaarAuth = Boolean(policy.aadhaarLegalAuthorization ?? settings?.aadhaarLegalAuthorization);
+
+  function closePreview() {
+    if (previewDoc?.blobUrl) {
+      URL.revokeObjectURL(previewDoc.blobUrl);
+    }
+    setPreviewDoc(null);
+  }
+
+  async function fetchDocumentBlob(urlPath) {
+    const token = getToken();
+    const res = await fetch(resolveApiUrl(urlPath), {
+      method: 'GET',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      let msg = 'Unable to retrieve identity document.';
+      try {
+        const json = await res.json();
+        if (json?.message) msg = json.message;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    return {
+      blobUrl: URL.createObjectURL(blob),
+      mimeType: res.headers.get('content-type') || blob.type || '',
+    };
+  }
+
+  async function handlePreviewCustomerLatest(rec) {
+    try {
+      const detail = await apiFetch(`/api/customers/${rec.customerId}`);
+      setSelectedCustomer({ ...detail, activeRecord: rec });
+      if (detail.documents?.[0]) {
+        await handlePreviewDoc(detail._id, detail.documents[0]);
+      } else if (detail.idDocumentPath) {
+        setLoadingPreview(true);
+        closePreview();
+        const { blobUrl, mimeType } = await fetchDocumentBlob(`/api/customers/${detail._id}/document`);
+        setPreviewDoc({
+          doc: {
+            _id: 'legacy',
+            originalName: detail.idDocumentOriginalName || `${detail.customerCode}-id`,
+            documentType: detail.idProofType,
+            mimeType: detail.idDocumentMimeType || mimeType,
+          },
+          customerId: detail._id,
+          blobUrl,
+          mimeType: detail.idDocumentMimeType || mimeType,
+        });
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handlePreviewDoc(customerId, doc) {
+    setLoadingPreview(true);
+    closePreview();
+    try {
+      const urlPath =
+        doc._id === 'legacy'
+          ? `/api/customers/${customerId}/document`
+          : `/api/customers/${customerId}/documents/${doc._id}/file`;
+      const { blobUrl, mimeType } = await fetchDocumentBlob(urlPath);
+      setPreviewDoc({ doc, customerId, blobUrl, mimeType: doc.mimeType || mimeType });
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handleDownloadDoc(customerId, doc) {
+    try {
+      const urlPath =
+        doc?._id && doc._id !== 'legacy'
+          ? `/api/customers/${customerId}/documents/${doc._id}/file?download=1`
+          : `/api/customers/${customerId}/document?download=1`;
+      const { blobUrl } = await fetchDocumentBlob(urlPath);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = doc?.originalName || `id-document-${customerId}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
 
   async function handleRevealId(customerId) {
     try {
@@ -70,6 +220,7 @@ export default function CustomerIdRecordsPage() {
   }
 
   async function handleInspectCustomer(customerId, rec = null) {
+    closePreview();
     try {
       const detail = await apiFetch(`/api/customers/${customerId}`);
       setSelectedCustomer({ ...detail, activeRecord: rec });
@@ -82,6 +233,134 @@ export default function CustomerIdRecordsPage() {
     try {
       const detail = await apiFetch(`/api/customers/${customerId}`);
       setEditingCustomer(detail);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function openUploadModal({ customerId = '', doc = null, docType = 'Aadhaar Card' } = {}) {
+    setReplacingDoc(doc);
+    setUploadCustId(customerId || customers[0]?._id || '');
+    const initialType = doc?.documentType || docType || 'Aadhaar Card';
+    setUploadDocType(initialType === 'Other' ? 'Other Government ID' : initialType);
+    setUploadAadhaarMask(
+      doc?.aadhaarMaskStatus === 'Non-Masked' || initialType === 'Non-Masked Aadhaar'
+        ? 'Non-Masked'
+        : 'Masked'
+    );
+    setUploadFiles([]);
+    setUploadProgress(0);
+    setUploadError('');
+    setUploadSuccess('');
+    setShowUploadModal(true);
+  }
+
+  async function handleUploadSubmit(e) {
+    e.preventDefault();
+    if (uploading || uploadLockRef.current) return;
+
+    setUploadError('');
+    setUploadSuccess('');
+
+    if (!uploadCustId) {
+      setUploadError('Please select a customer.');
+      return;
+    }
+    if (uploadFiles.length === 0) {
+      setUploadError('Please select at least one identity document file to upload.');
+      return;
+    }
+
+    const effectiveMask = !isAadhaarOption(uploadDocType)
+      ? 'Not Applicable'
+      : uploadDocType === 'Masked Aadhaar'
+      ? 'Masked'
+      : uploadDocType === 'Non-Masked Aadhaar'
+      ? 'Non-Masked'
+      : uploadAadhaarMask;
+
+    if (effectiveMask === 'Non-Masked' && !aadhaarAuth) {
+      setUploadError(
+        'Non-Masked Aadhaar uploads require Admin Legal Authorization in Settings. Select Masked Aadhaar instead.'
+      );
+      return;
+    }
+
+    uploadLockRef.current = true;
+    setUploading(true);
+    setUploadProgress(0);
+
+    try {
+      const fd = new FormData();
+      fd.append('documentType', uploadDocType);
+      fd.append('aadhaarMaskStatus', effectiveMask);
+
+      if (replacingDoc) {
+        fd.append('document', uploadFiles[0]);
+        await apiUploadWithProgress(
+          `/api/customers/${uploadCustId}/documents/${replacingDoc._id}`,
+          fd,
+          { method: 'PUT', onProgress: (pct) => setUploadProgress(pct) }
+        );
+      } else {
+        for (const f of uploadFiles) {
+          fd.append('documents', f);
+        }
+        await apiUploadWithProgress(`/api/customers/${uploadCustId}/documents`, fd, {
+          method: 'POST',
+          onProgress: (pct) => setUploadProgress(pct),
+        });
+      }
+
+      const msg = replacingDoc
+        ? `Replaced ${replacingDoc.documentCode} securely with AES-256 encryption.`
+        : `Uploaded ${uploadFiles.length} identity document(s) securely.`;
+      setUploadSuccess(msg);
+      showToast(msg);
+      setShowUploadModal(false);
+      await loadRecords();
+      if (selectedCustomer && String(selectedCustomer._id) === String(uploadCustId)) {
+        const refreshed = await apiFetch(`/api/customers/${uploadCustId}`);
+        setSelectedCustomer((prev) => (prev ? { ...refreshed, activeRecord: prev.activeRecord } : null));
+      }
+    } catch (err) {
+      setUploadError(err.message || 'Document upload failed. Please try again.');
+    } finally {
+      uploadLockRef.current = false;
+      setUploading(false);
+    }
+  }
+
+  async function handleVerifyDoc(customerId, docId, verificationStatus) {
+    try {
+      await apiFetch(`/api/customers/${customerId}/documents/${docId}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ verificationStatus }),
+      });
+      showToast(`Marked document as ${verificationStatus}.`);
+      const refreshed = await apiFetch(`/api/customers/${customerId}`);
+      setSelectedCustomer((prev) => (prev ? { ...refreshed, activeRecord: prev.activeRecord } : null));
+      loadRecords();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function handleDeleteDoc(customerId, doc) {
+    const reason = window.prompt(
+      `ADMIN ACTION: Enter reason for permanently removing ${doc.documentCode} (${doc.documentType}):`
+    );
+    if (!reason || !reason.trim()) return;
+    try {
+      await apiFetch(`/api/customers/${customerId}/documents/${doc._id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      showToast(`Removed ${doc.documentCode} (${doc.documentType}).`);
+      if (previewDoc?.doc?._id === doc._id) closePreview();
+      const refreshed = await apiFetch(`/api/customers/${customerId}`);
+      setSelectedCustomer((prev) => (prev ? { ...refreshed, activeRecord: prev.activeRecord } : null));
+      loadRecords();
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -102,14 +381,25 @@ export default function CustomerIdRecordsPage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-royal-800">CUSTOMER ID PROOF RECORDS</h1>
             <p className="text-xs text-slate-500">
-              Long-term guest identity archive linked to booking history. ID numbers are masked by default.
+              AES-256 encrypted guest identity archive linked to booking history. ID numbers are masked by default.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
-          <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-          Retention: {retentionLabel} &bull; Auto-Delete: {policy.idProofAutoPurgeEnabled ? 'On' : 'Off'}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+            Retention: {retentionLabel} &bull; Auto-Delete: {policy.idProofAutoPurgeEnabled ? 'On' : 'Off'}
+          </div>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => openUploadModal()}
+              className="btn-gold h-9 px-3.5 text-xs"
+            >
+              <Upload className="w-4 h-4" /> Upload Identity Document
+            </button>
+          )}
         </div>
       </div>
 
@@ -192,12 +482,10 @@ export default function CustomerIdRecordsPage() {
                   <SortHeader label="Customer Name" sortKey="customerName" currentKey={table.sortKey} sortDir={table.sortDir} onSort={table.toggleSort} />
                 </th>
                 <th className="text-left px-3 py-3 whitespace-nowrap">Mobile</th>
-                <th className="text-left px-3 py-3 whitespace-nowrap">ID Proof Type</th>
+                <th className="text-left px-3 py-3 whitespace-nowrap">ID / Document Type</th>
                 <th className="text-left px-3 py-3 whitespace-nowrap">ID Number (Masked)</th>
-                <th className="text-left px-3 py-3 whitespace-nowrap">Room</th>
-                <th className="text-left px-3 py-3 whitespace-nowrap">Booking ID</th>
-                <th className="text-left px-3 py-3 whitespace-nowrap">Check-In</th>
-                <th className="text-left px-3 py-3 whitespace-nowrap">Check-Out</th>
+                <th className="text-left px-3 py-3 whitespace-nowrap">Room / Booking</th>
+                <th className="text-left px-3 py-3 whitespace-nowrap">Upload Date</th>
                 <th className="text-left px-3 py-3 whitespace-nowrap">Document Status</th>
                 <th className="text-right px-3 py-3 whitespace-nowrap">Actions</th>
               </tr>
@@ -205,11 +493,11 @@ export default function CustomerIdRecordsPage() {
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="p-8 text-center text-slate-500">Loading ID proof records...</td>
+                  <td colSpan={9} className="p-8 text-center text-slate-500">Loading ID proof records...</td>
                 </tr>
               ) : table.paged.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center text-slate-400">
+                  <td colSpan={9} className="p-10 text-center text-slate-400">
                     No customer ID proof records match your selected date range or search.
                   </td>
                 </tr>
@@ -222,7 +510,10 @@ export default function CustomerIdRecordsPage() {
                       <td className="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">{r.customerName}</td>
                       <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{r.mobile}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        {r.idProofType}
+                        <div className="font-semibold text-slate-800">{r.documentType || r.idProofType}</div>
+                        {r.latestDocument?.aadhaarMaskStatus && r.latestDocument.aadhaarMaskStatus !== 'Not Applicable' && (
+                          <span className="text-[10px] text-slate-500">{r.latestDocument.aadhaarMaskStatus}</span>
+                        )}
                         {r.idProofExceptionApproved && (
                           <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">EX</span>
                         )}
@@ -238,23 +529,26 @@ export default function CustomerIdRecordsPage() {
                           </button>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 font-bold text-royal-800 whitespace-nowrap">
-                        {r.roomNumber === '-' ? '-' : `Room ${r.roomNumber}`}
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="font-bold text-royal-800">
+                          {r.roomNumber === '-' ? '-' : `Room ${r.roomNumber}`}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{r.bookingCode}</div>
                       </td>
-                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{r.bookingCode}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{formatDate(r.checkInDate)}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">{formatDate(r.checkOutDate)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
+                        {r.documentUploadDate ? formatDate(r.documentUploadDate) : '-'}
+                      </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         {r.hasDocument ? (
                           isAuthorizedForDocs ? (
-                            <a
-                              href={authUrl(`/api/customers/${r.customerId}/document`)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold hover:bg-emerald-200"
+                            <button
+                              type="button"
+                              onClick={() => handlePreviewCustomerLatest(r)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold hover:bg-emerald-200 transition-colors"
                             >
-                              <FileText className="w-3 h-3" /> Uploaded (Open)
-                            </a>
+                              <FileText className="w-3 h-3" />
+                              {r.documentsCount > 1 ? `${r.documentsCount} Files (Open)` : 'Uploaded (Open)'}
+                            </button>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
                               <Lock className="w-3 h-3" /> Restricted
@@ -265,15 +559,27 @@ export default function CustomerIdRecordsPage() {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openUploadModal({ customerId: r.customerId, docType: r.idProofType })}
+                            className="btn-gold h-7 px-2 text-[11px]"
+                            title="Upload ID Document(s)"
+                          >
+                            <Upload className="w-3 h-3" /> Upload
+                          </button>
+                        )}
                         <button
+                          type="button"
                           onClick={() => handleInspectCustomer(r.customerId, r)}
                           className="btn-secondary h-7 px-2 text-[11px]"
-                          title="View Details & History"
+                          title="View Details, Documents & History"
                         >
                           <Eye className="w-3 h-3" /> View
                         </button>
                         {canEdit && (
                           <button
+                            type="button"
                             onClick={() => handleOpenEdit(r.customerId)}
                             className="btn-secondary h-7 px-2 text-[11px]"
                             title="Edit Record"
@@ -299,27 +605,34 @@ export default function CustomerIdRecordsPage() {
         />
       </div>
 
-      {/* Customer & ID Proof Details + Booking History Modal */}
+      {/* Customer, ID Proof Documents & Booking History Modal */}
       {selectedCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-slate-200">
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 bg-royal-800 text-white sticky top-0">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto border border-slate-200">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 bg-royal-800 text-white sticky top-0 z-10">
               <div>
-                <h2 className="text-base sm:text-lg font-bold">{selectedCustomer.fullName} — ID Proof & History</h2>
+                <h2 className="text-base sm:text-lg font-bold">{selectedCustomer.fullName} — ID Proof Records &amp; Documents</h2>
                 <p className="text-xs text-slate-300">
                   Registered: {formatDate(selectedCustomer.createdAt)} &bull; Mobile: {selectedCustomer.mobile}
                 </p>
               </div>
-              <button onClick={() => setSelectedCustomer(null)} className="p-1.5 rounded-lg hover:bg-white/10">
+              <button
+                type="button"
+                onClick={() => {
+                  closePreview();
+                  setSelectedCustomer(null);
+                }}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4 text-xs">
+            <div className="p-5 sm:p-6 space-y-5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="space-y-1">
                   <div className="font-bold text-royal-800 uppercase">Identity Verification</div>
-                  <div>ID Proof Type: <b>{selectedCustomer.idProofType}</b></div>
+                  <div>Registered ID Type: <b>{selectedCustomer.idProofType}</b></div>
                   <div>
                     ID Number: <b className="font-mono">{revealedMap[selectedCustomer._id] || selectedCustomer.idProofNumberMasked}</b>
                     {isAuthorizedForDocs && !revealedMap[selectedCustomer._id] && (
@@ -336,29 +649,184 @@ export default function CustomerIdRecordsPage() {
                   <div>Nationality: {selectedCustomer.nationality}</div>
                 </div>
                 <div className="space-y-1">
-                  <div className="font-bold text-royal-800 uppercase">Guest Address & Document</div>
+                  <div className="font-bold text-royal-800 uppercase">Guest Address &amp; Contact</div>
                   <div>{selectedCustomer.address}</div>
                   <div>{selectedCustomer.city}, {selectedCustomer.state} - {selectedCustomer.pinCode}</div>
                   {selectedCustomer.email && <div>Email: {selectedCustomer.email}</div>}
-                  <div className="pt-2">
-                    {selectedCustomer.idDocumentPath ? (
-                      isAuthorizedForDocs ? (
-                        <a
-                          href={authUrl(`/api/customers/${selectedCustomer._id}/document`)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-primary h-8 px-3 text-xs inline-flex"
+                </div>
+              </div>
+
+              {/* Uploaded Identity Documents Section */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-bold text-royal-800 uppercase flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-gold-600" />
+                    Uploaded Identity Documents ({selectedCustomer.documents?.length || (selectedCustomer.idDocumentPath ? 1 : 0)})
+                  </h3>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => openUploadModal({ customerId: selectedCustomer._id, docType: selectedCustomer.idProofType })}
+                      className="btn-gold h-8 px-3 text-xs"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> Add / Upload Documents
+                    </button>
+                  )}
+                </div>
+
+                {!isAuthorizedForDocs ? (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-rose-700 font-semibold flex items-center gap-2">
+                    <Lock className="w-4 h-4" /> Viewing identity documents is restricted to authorized roles ({authorizedRoles.join(', ')}).
+                  </div>
+                ) : (selectedCustomer.documents || []).length === 0 && !selectedCustomer.idDocumentPath ? (
+                  <div className="p-5 rounded-xl border border-dashed border-slate-300 text-center text-slate-400">
+                    No identity documents uploaded for this customer yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {(selectedCustomer.documents || []).map((doc) => (
+                      <div key={doc._id} className="p-3 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-slate-900">{doc.documentType}</span>
+                            {doc.aadhaarMaskStatus && doc.aadhaarMaskStatus !== 'Not Applicable' && (
+                              <span className="px-2 py-0.5 rounded-full bg-royal-50 text-royal-800 font-semibold text-[10px]">
+                                {doc.aadhaarMaskStatus}
+                              </span>
+                            )}
+                            <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                              doc.verificationStatus === 'Verified'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : doc.verificationStatus === 'Rejected'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {doc.verificationStatus || 'Pending'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600 truncate">
+                            {doc.originalName} ({doc.fileFormat || 'File'}) &bull; Uploaded {formatDateTime(doc.uploadDate)}
+                            {doc.uploadedByName ? ` by ${doc.uploadedByName}` : ''}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handlePreviewDoc(selectedCustomer._id, doc)}
+                            className="btn-primary h-7 px-2.5 text-[11px]"
+                          >
+                            <Eye className="w-3 h-3" /> Preview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDoc(selectedCustomer._id, doc)}
+                            className="btn-secondary h-7 px-2.5 text-[11px]"
+                          >
+                            <Download className="w-3 h-3" /> Download
+                          </button>
+                          {canEdit && doc.verificationStatus !== 'Verified' && (
+                            <button
+                              type="button"
+                              onClick={() => handleVerifyDoc(selectedCustomer._id, doc._id, 'Verified')}
+                              className="btn-success h-7 px-2 text-[11px]"
+                              title="Mark Verified"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Verify
+                            </button>
+                          )}
+                          {canEdit && doc.verificationStatus !== 'Rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => handleVerifyDoc(selectedCustomer._id, doc._id, 'Rejected')}
+                              className="btn-secondary h-7 px-2 text-[11px] text-rose-700"
+                              title="Mark Rejected"
+                            >
+                              <XCircle className="w-3 h-3" />
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openUploadModal({ customerId: selectedCustomer._id, doc })}
+                              className="btn-secondary h-7 px-2.5 text-[11px]"
+                              title="Replace Document"
+                            >
+                              <RefreshCw className="w-3 h-3" /> Replace
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDoc(selectedCustomer._id, doc)}
+                              className="btn-danger h-7 px-2 text-[11px]"
+                              title="Admin Remove Document"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Live Encrypted Preview Panel */}
+                {loadingPreview && (
+                  <div className="p-6 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center gap-2 text-royal-800 font-semibold">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Decrypting secure document preview...
+                  </div>
+                )}
+
+                {!loadingPreview && previewDoc && (
+                  <div className="rounded-xl border border-royal-200 bg-slate-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-royal-800">
+                        Preview: {previewDoc.doc.originalName} ({previewDoc.doc.documentType})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDoc(previewDoc.customerId, previewDoc.doc)}
+                          className="btn-secondary h-7 px-2.5 text-[11px]"
                         >
-                          <FileText className="w-3.5 h-3.5" /> Open Uploaded Document
-                        </a>
-                      ) : (
-                        <span className="text-rose-700 font-semibold">Restricted to authorized roles</span>
-                      )
+                          <Download className="w-3 h-3" /> Download
+                        </button>
+                        <button
+                          type="button"
+                          onClick={closePreview}
+                          className="btn-secondary h-7 px-2.5 text-[11px]"
+                        >
+                          Close Preview
+                        </button>
+                      </div>
+                    </div>
+                    {String(previewDoc.mimeType || '').includes('pdf') ? (
+                      <iframe
+                        title="Identity Document PDF Preview"
+                        src={previewDoc.blobUrl}
+                        className="w-full h-[420px] rounded-lg border border-slate-200 bg-white"
+                      />
+                    ) : String(previewDoc.mimeType || '').includes('heic') || String(previewDoc.mimeType || '').includes('heif') ? (
+                      <div className="p-6 text-center bg-white rounded-lg border border-slate-200 text-slate-600 space-y-2">
+                        <p className="font-semibold">HEIC preview is not natively rendered by this desktop browser.</p>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDoc(previewDoc.customerId, previewDoc.doc)}
+                          className="btn-primary h-8 px-3 text-xs"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Download HEIC File
+                        </button>
+                      </div>
                     ) : (
-                      <span className="text-slate-400">No ID document file uploaded</span>
+                      <img
+                        src={previewDoc.blobUrl}
+                        alt={previewDoc.doc.originalName}
+                        className="max-h-[420px] mx-auto rounded-lg border border-slate-200 bg-white object-contain"
+                      />
                     )}
                   </div>
-                </div>
+                )}
               </div>
 
               <div>
@@ -384,6 +852,150 @@ export default function CustomerIdRecordsPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Upload / Replace Identity Documents Modal */}
+      {showUploadModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-3 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto border border-slate-200">
+            <div className="flex items-center justify-between px-5 py-4 bg-royal-800 text-white rounded-t-2xl sticky top-0 z-10">
+              <div className="flex items-center gap-2">
+                <Upload className="w-5 h-5 text-gold-400" />
+                <h2 className="text-base font-bold">
+                  {replacingDoc ? `Replace Document (${replacingDoc.documentCode})` : 'Upload Customer Identity Document'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setShowUploadModal(false)}
+                className="p-1.5 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUploadSubmit} className="p-5 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="label-text">Customer <span className="text-red-600">*</span></label>
+                  <select
+                    className="input-field"
+                    disabled={Boolean(replacingDoc)}
+                    value={uploadCustId}
+                    onChange={(e) => {
+                      setUploadCustId(e.target.value);
+                      setUploadError('');
+                    }}
+                  >
+                    <option value="">Select Customer</option>
+                    {customers.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.fullName} ({c.mobile})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="label-text">Document Type <span className="text-red-600">*</span></label>
+                  <select
+                    className="input-field"
+                    value={uploadDocType}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setUploadDocType(next);
+                      if (next === 'Masked Aadhaar') setUploadAadhaarMask('Masked');
+                      else if (next === 'Non-Masked Aadhaar') setUploadAadhaarMask('Non-Masked');
+                      setUploadError('');
+                    }}
+                  >
+                    {ID_PROOF_OPTIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {uploadDocType === 'Aadhaar Card' && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="font-bold text-slate-700">Aadhaar Document Version</div>
+                  <div className="flex flex-wrap gap-4 font-semibold">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="idRecordAadhaarMask"
+                        checked={uploadAadhaarMask === 'Masked'}
+                        onChange={() => {
+                          setUploadAadhaarMask('Masked');
+                          setUploadError('');
+                        }}
+                      />
+                      Masked Aadhaar (UIDAI Compliant)
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="idRecordAadhaarMask"
+                        checked={uploadAadhaarMask === 'Non-Masked'}
+                        onChange={() => {
+                          setUploadAadhaarMask('Non-Masked');
+                          setUploadError('');
+                        }}
+                      />
+                      Non-Masked Aadhaar {aadhaarAuth ? '(Legally Authorized)' : '(Requires Admin Setting)'}
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <DocumentUploadZone
+                files={uploadFiles}
+                onFilesChange={(next) => {
+                  setUploadFiles(next);
+                  setUploadError('');
+                  setUploadSuccess('');
+                }}
+                error={uploadError}
+                onError={(msg) => setUploadError(msg)}
+                existingName={replacingDoc?.originalName || ''}
+                multiple={!replacingDoc}
+                uploading={uploading}
+                progress={uploadProgress}
+                successMessage={uploadSuccess}
+              />
+
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => setShowUploadModal(false)}
+                  className="btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploading || uploadFiles.length === 0}
+                  className="btn-primary"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Uploading...
+                    </>
+                  ) : replacingDoc ? (
+                    'Replace Encrypted Document'
+                  ) : (
+                    `Upload ${uploadFiles.length > 1 ? `${uploadFiles.length} Documents` : 'Document'}`
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

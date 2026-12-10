@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Lock,
@@ -8,39 +8,22 @@ import {
   EyeOff,
   ArrowRight,
   Mail,
-  Phone,
   ShieldCheck,
   Sparkles,
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
   Loader2,
-  UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, resolveApiUrl } from '../lib/api';
 import hotelLobbyBg from '../assets/hotel-lobby-bg.jpg';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_REGEX = /^[0-9+\-\s()]{7,18}$/;
-
-function evaluatePasswordStrength(pw) {
-  const checks = [
-    { label: '8+ chars', ok: pw.length >= 8 },
-    { label: 'Uppercase', ok: /[A-Z]/.test(pw) },
-    { label: 'Lowercase', ok: /[a-z]/.test(pw) },
-    { label: 'Number', ok: /\d/.test(pw) },
-    { label: 'Symbol', ok: /[^A-Za-z0-9]/.test(pw) },
-  ];
-  const score = checks.filter((c) => c.ok).length;
-  return { checks, score, isStrong: score === checks.length };
-}
-
 export default function LoginPage() {
   const { login, settings } = useAuth();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
+  const [mode, setMode] = useState('login'); // 'login' | 'forgot'
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -51,26 +34,8 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Signup state
-  const [signupForm, setSignupForm] = useState({
-    fullName: '',
-    username: '',
-    email: '',
-    mobile: '',
-    password: '',
-    confirmPassword: '',
-    website: '', // honeypot
-  });
-  const [showSignupPw, setShowSignupPw] = useState(false);
-  const [showConfirmPw, setShowConfirmPw] = useState(false);
-
   // Forgot password state
   const [forgotIdentifier, setForgotIdentifier] = useState('');
-
-  const pwStrength = useMemo(
-    () => evaluatePasswordStrength(signupForm.password),
-    [signupForm.password]
-  );
 
   function switchMode(nextMode) {
     if (loading) return;
@@ -94,78 +59,6 @@ export default function LoginPage() {
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Unable to sign in. Please verify your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSignupSubmit(e) {
-    e.preventDefault();
-    if (loading) return;
-    setError('');
-    setSuccessMsg('');
-
-    const fullName = signupForm.fullName.trim();
-    const uname = signupForm.username.trim().toLowerCase();
-    const email = signupForm.email.trim().toLowerCase();
-    const mobile = signupForm.mobile.trim();
-
-    if (fullName.length < 2) {
-      setError('Please enter your full name (at least 2 characters).');
-      return;
-    }
-    if (!/^[a-z0-9._-]{3,32}$/.test(uname)) {
-      setError('Username must be 3–32 characters (letters, numbers, dot, underscore, or hyphen).');
-      return;
-    }
-    if (!EMAIL_REGEX.test(email)) {
-      setError('Please enter a valid work or personal email address.');
-      return;
-    }
-    if (!PHONE_REGEX.test(mobile)) {
-      setError('Please enter a valid mobile number (7–18 digits).');
-      return;
-    }
-    if (!pwStrength.isStrong) {
-      setError('Password must include uppercase, lowercase, number, symbol, and at least 8 characters.');
-      return;
-    }
-    if (signupForm.password !== signupForm.confirmPassword) {
-      setError('Password and Confirm Password do not match.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await apiFetch('/api/auth/signup', {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName,
-          username: uname,
-          email,
-          mobile,
-          password: signupForm.password,
-          confirmPassword: signupForm.confirmPassword,
-          website: signupForm.website,
-        }),
-      });
-      setSuccessMsg(
-        res?.message ||
-          'Staff account request created. Please wait for Administrator activation or email verification before signing in.'
-      );
-      setSignupForm({
-        fullName: '',
-        username: '',
-        email: '',
-        mobile: '',
-        password: '',
-        confirmPassword: '',
-        website: '',
-      });
-      setMode('login');
-      setUsername(uname);
-    } catch (err) {
-      setError(err.message || 'Registration failed. Please check the form details.');
     } finally {
       setLoading(false);
     }
@@ -216,19 +109,19 @@ export default function LoginPage() {
       />
 
       {/* Main Glass-Effect Hospitality Portal Card */}
-      <div className="relative z-10 w-full max-w-5xl rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_28px_80px_rgba(3,9,23,0.68)] border border-gold-400/35 animate-fade-up my-auto">
+      <div className="relative z-10 w-full max-w-4xl rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-[0_28px_80px_rgba(3,9,23,0.68)] border border-gold-400/35 animate-fade-up my-auto">
         {/* Left Luxury Brand Column */}
-        <div className="lg:col-span-5 glass-luxury border-0 lg:border-r lg:border-gold-400/20 text-white p-7 sm:p-9 flex flex-col justify-between relative overflow-hidden">
+        <div className="lg:col-span-5 glass-luxury border-0 lg:border-r lg:border-gold-400/20 text-white p-7 sm:p-9 flex flex-col justify-between gap-8 relative overflow-hidden">
           <div className="absolute -right-16 -top-16 w-48 h-48 rounded-full bg-gold-500/10 blur-xl pointer-events-none" />
           <div className="absolute -left-14 -bottom-14 w-44 h-44 rounded-full bg-gold-400/10 blur-xl pointer-events-none" />
 
-          <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/15 border border-gold-400/35 text-gold-400 text-[11px] font-semibold uppercase tracking-[0.2em] mb-6">
+          <div className="relative z-10 space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/15 border border-gold-400/35 text-gold-400 text-[11px] font-semibold uppercase tracking-[0.2em]">
               <Sparkles className="w-3.5 h-3.5" />
               Five-Star Hospitality Suite
             </div>
 
-            <div className="flex items-center gap-4 mb-5">
+            <div className="flex items-center gap-4">
               {settings.logoPath ? (
                 <img
                   src={resolveApiUrl(settings.logoPath)}
@@ -250,25 +143,14 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="w-16 h-0.5 bg-gradient-to-r from-gold-400 to-transparent my-5" />
+            <div className="w-16 h-0.5 bg-gradient-to-r from-gold-400 to-transparent" />
 
             <p className="text-sm text-slate-200 leading-relaxed">
               Manage guest check-ins, room readiness, encrypted identity verification, invoicing, and daily financial reconciliation from one unified portal.
             </p>
-
-            <div className="mt-6 grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5">
-                <div className="text-gold-400 font-semibold">AES-256 Vault</div>
-                <div className="text-slate-300 mt-0.5">Encrypted ID storage</div>
-              </div>
-              <div className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5">
-                <div className="text-gold-400 font-semibold">Role-Based</div>
-                <div className="text-slate-300 mt-0.5">Zero-trust API guard</div>
-              </div>
-            </div>
           </div>
 
-          <div className="relative z-10 mt-8 pt-4 border-t border-white/15 text-xs text-slate-300 space-y-1">
+          <div className="relative z-10 pt-4 border-t border-white/15 text-xs text-slate-300 space-y-1">
             {settings.address ? (
               <div className="truncate">{settings.address}</div>
             ) : (
@@ -283,31 +165,15 @@ export default function LoginPage() {
 
         {/* Right Frosted Form Surface */}
         <div className="lg:col-span-7 bg-white/95 backdrop-blur-xl p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
-          {/* Top Mode Tabs for Login vs Staff Registration */}
+          {/* Single Sign In Tab */}
           {mode !== 'forgot' && (
-            <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 mb-6 self-start">
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 mb-5 self-start">
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  mode === 'login'
-                    ? 'bg-royal-800 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-royal-800'
-                }`}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-royal-800 text-white shadow-sm"
               >
-                Staff Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('signup')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
-                  mode === 'signup'
-                    ? 'bg-royal-800 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-royal-800'
-                }`}
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                Staff Registration
+                Sign In
               </button>
             </div>
           )}
@@ -315,25 +181,15 @@ export default function LoginPage() {
           {/* Header */}
           <div className="mb-5">
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold-600">
-              {mode === 'login'
-                ? 'Authorized Staff Portal'
-                : mode === 'signup'
-                ? 'New Staff Onboarding'
-                : 'Account Recovery'}
+              {mode === 'login' ? 'Authorized Staff Portal' : 'Account Recovery'}
             </span>
             <h2 className="text-2xl font-extrabold text-royal-900 mt-1">
-              {mode === 'login'
-                ? 'Welcome back'
-                : mode === 'signup'
-                ? 'Create staff account'
-                : 'Reset password'}
+              {mode === 'login' ? 'Sign In' : 'Reset Password'}
             </h2>
             <p className="text-sm text-slate-500 mt-1">
               {mode === 'login'
-                ? 'Sign in with your verified credentials to enter the reception suite.'
-                : mode === 'signup'
-                ? 'Register for Reception access. Administrator approval activates your workspace.'
-                : 'Enter your username or email to request a password reset from Administration.'}
+                ? 'Sign in with your verified credentials to access your Royal Stay Hotel portal.'
+                : 'Enter your username or email to request password recovery support.'}
             </p>
           </div>
 
@@ -357,7 +213,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* MODE 1: LOGIN */}
+          {/* MODE 1: SIGN IN */}
           {mode === 'login' && (
             <form onSubmit={handleLoginSubmit} noValidate autoComplete="off" className="space-y-4">
               <div>
@@ -451,204 +307,7 @@ export default function LoginPage() {
             </form>
           )}
 
-          {/* MODE 2: STAFF SIGNUP */}
-          {mode === 'signup' && (
-            <form onSubmit={handleSignupSubmit} noValidate autoComplete="off" className="space-y-3.5">
-              {/* Anti-bot honeypot field hidden from human users */}
-              <div className="sr-only" aria-hidden="true">
-                <label htmlFor="signup-website">Website</label>
-                <input
-                  id="signup-website"
-                  type="text"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  value={signupForm.website}
-                  onChange={(e) => setSignupForm((f) => ({ ...f, website: e.target.value }))}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="signup-fullname" className="label-text">
-                    Full Name <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <User className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-fullname"
-                      type="text"
-                      value={signupForm.fullName}
-                      onChange={(e) => setSignupForm((f) => ({ ...f, fullName: e.target.value }))}
-                      placeholder="e.g. Aarav Mehta"
-                      className="w-full h-full pr-3 text-sm focus:outline-none bg-transparent"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="signup-username" className="label-text">
-                    Username <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <ShieldCheck className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-username"
-                      type="text"
-                      value={signupForm.username}
-                      onChange={(e) => setSignupForm((f) => ({ ...f, username: e.target.value }))}
-                      placeholder="e.g. aarav.desk"
-                      className="w-full h-full pr-3 text-sm focus:outline-none bg-transparent"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="signup-email" className="label-text">
-                    Email Address <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <Mail className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-email"
-                      type="email"
-                      value={signupForm.email}
-                      onChange={(e) => setSignupForm((f) => ({ ...f, email: e.target.value }))}
-                      placeholder="staff@royalstay.com"
-                      className="w-full h-full pr-3 text-sm focus:outline-none bg-transparent"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="signup-mobile" className="label-text">
-                    Mobile Number <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <Phone className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-mobile"
-                      type="tel"
-                      value={signupForm.mobile}
-                      onChange={(e) => setSignupForm((f) => ({ ...f, mobile: e.target.value }))}
-                      placeholder="+91 98765 43210"
-                      className="w-full h-full pr-3 text-sm focus:outline-none bg-transparent"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="signup-password" className="label-text">
-                    Password <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <Lock className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-password"
-                      type={showSignupPw ? 'text' : 'password'}
-                      value={signupForm.password}
-                      onChange={(e) => setSignupForm((f) => ({ ...f, password: e.target.value }))}
-                      placeholder="Strong password"
-                      className="w-full h-full text-sm focus:outline-none bg-transparent"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowSignupPw((p) => !p)}
-                      className="px-2.5 text-slate-400 hover:text-royal-800"
-                      aria-label={showSignupPw ? 'Hide password' : 'Show password'}
-                    >
-                      {showSignupPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="signup-confirm" className="label-text">
-                    Confirm Password <span className="text-red-600">*</span>
-                  </label>
-                  <div className="flex items-center h-10 rounded-xl border border-slate-300 bg-white focus-within:border-royal-700 focus-within:ring-2 focus-within:ring-royal-700/15 overflow-hidden">
-                    <span className="pl-3 pr-2 text-slate-400">
-                      <Lock className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="signup-confirm"
-                      type={showConfirmPw ? 'text' : 'password'}
-                      value={signupForm.confirmPassword}
-                      onChange={(e) =>
-                        setSignupForm((f) => ({ ...f, confirmPassword: e.target.value }))
-                      }
-                      placeholder="Re-enter password"
-                      className="w-full h-full text-sm focus:outline-none bg-transparent"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPw((p) => !p)}
-                      className="px-2.5 text-slate-400 hover:text-royal-800"
-                      aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
-                    >
-                      {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Password Strength Checklist */}
-              {signupForm.password && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {pwStrength.checks.map((chk) => (
-                    <span
-                      key={chk.label}
-                      className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
-                        chk.ok
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-50 text-slate-500 border-slate-200'
-                      }`}
-                    >
-                      {chk.ok ? '✓ ' : ''}
-                      {chk.label}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Public registration assigns standard Reception access and requires Administrator verification/activation. Privileged Admin roles are assigned exclusively by Super Admin.
-              </p>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-11 rounded-xl bg-gradient-to-r from-royal-800 via-royal-700 to-royal-800 hover:from-royal-700 hover:to-royal-900 text-white font-semibold text-sm shadow-lg shadow-royal-900/15 flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Submitting Request...
-                  </>
-                ) : (
-                  <>
-                    Register Staff Account
-                    <ArrowRight className="w-4 h-4 text-gold-400" />
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* MODE 3: FORGOT PASSWORD */}
+          {/* MODE 2: FORGOT PASSWORD */}
           {mode === 'forgot' && (
             <form onSubmit={handleForgotSubmit} noValidate className="space-y-4">
               <div>

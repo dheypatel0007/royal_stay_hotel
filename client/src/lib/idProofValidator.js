@@ -10,8 +10,19 @@ export const ID_PROOF_OPTIONS = [
 ];
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-const ALLOWED_DOC_EXTS = ['.jpg', '.jpeg', '.png', '.pdf'];
-const ALLOWED_DOC_MIMES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
+const ALLOWED_DOC_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.pdf'];
+const ALLOWED_DOC_MIMES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+];
+
+export const DOCUMENT_ACCEPT_ATTR =
+  '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif';
 
 export function isAadhaarOption(type) {
   return ['Aadhaar Card', 'Masked Aadhaar', 'Non-Masked Aadhaar'].includes(String(type || '').trim());
@@ -20,16 +31,21 @@ export function isAadhaarOption(type) {
 export function validateDocumentFileClient(file) {
   if (!file) return { valid: true, message: '' };
   const name = String(file.name || '').toLowerCase();
-  const hasAllowedExt = ALLOWED_DOC_EXTS.some((ext) => name.endsWith(ext));
-  const hasAllowedMime = !file.type || ALLOWED_DOC_MIMES.includes(String(file.type).toLowerCase());
+  const mime = String(file.type || '').toLowerCase();
+  const hasAllowedExt = !name.includes('.') || ALLOWED_DOC_EXTS.some((ext) => name.endsWith(ext));
+  const hasAllowedMime = !mime || mime === 'application/octet-stream' || ALLOWED_DOC_MIMES.includes(mime);
+
   if (!hasAllowedExt || !hasAllowedMime) {
-    return { valid: false, message: 'Invalid file type. Allowed formats: JPG, JPEG, PNG, PDF.' };
+    return {
+      valid: false,
+      message: 'Unsupported format. Please upload PDF, JPG, JPEG, PNG, WEBP, or HEIC.',
+    };
   }
   if (file.size <= 0) {
     return { valid: false, message: 'Selected file is empty.' };
   }
   if (file.size > MAX_DOCUMENT_BYTES) {
-    return { valid: false, message: 'File exceeds maximum allowed size of 10 MB.' };
+    return { valid: false, message: 'File size exceeds the 10 MB limit.' };
   }
   return { valid: true, message: '' };
 }

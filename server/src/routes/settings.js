@@ -52,6 +52,19 @@ router.get('/', authenticate, async (req, res) => {
   }
   const obj = typeof settings.toObject === 'function' ? settings.toObject() : { ...settings };
   obj.dbMode = getDbMode();
+  if (req.user.role === 'CUSTOMER') {
+    return res.json({
+      hotelName: obj.hotelName || 'ROYAL STAY HOTEL',
+      address: obj.address || '',
+      email: obj.email || '',
+      contact: obj.contact || '',
+      logoPath: obj.logoPath || '',
+      checkInTime: obj.checkInTime || '12:00',
+      checkOutTime: obj.checkOutTime || '11:00',
+      currencySymbol: obj.currencySymbol || '₹',
+      dbMode: obj.dbMode,
+    });
+  }
   if (req.user.role === 'HOUSEKEEPING') {
     delete obj.aadhaarAuthorizationNote;
     delete obj.aadhaarLegalAuthorization;

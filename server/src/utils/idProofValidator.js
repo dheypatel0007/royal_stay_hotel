@@ -72,7 +72,7 @@ function validateAndNormalizeIdProof({
   }
 
   if (adminException) {
-    if (userRole !== 'ADMIN') {
+    if (!['ADMIN', 'SUPER_ADMIN'].includes(userRole)) {
       return { valid: false, message: 'Only ADMIN can approve an ID proof format exception.' };
     }
     if (!String(exceptionReason || '').trim()) {

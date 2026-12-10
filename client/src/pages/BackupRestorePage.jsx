@@ -71,7 +71,7 @@ export default function BackupRestorePage() {
 
   async function handleRestore(rec) {
     const ok = window.confirm(
-      `ADMIN CONFIRMATION REQUIRED:\n\nRestore full database and encrypted document vault from "${rec.backupCode}" (${formatDateTime(rec.createdAt)})?\n\nA pre-restore safety backup will be created automatically before restoring.`
+      `ADMIN CONFIRMATION REQUIRED:\n\nRestore full database and encrypted customer document archive from "${rec.backupCode}" (${formatDateTime(rec.createdAt)})?\n\nA pre-restore safety backup will be created automatically before restoring.`
     );
     if (!ok) return;
     setRestoringId(rec._id);
@@ -92,7 +92,7 @@ export default function BackupRestorePage() {
   async function handleRestoreUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const ok = window.confirm(`Restore database & vault from uploaded archive "${file.name}"? A pre-restore safety backup will be taken first.`);
+    const ok = window.confirm(`Restore database & encrypted archive from uploaded file "${file.name}"? A pre-restore safety backup will be taken first.`);
     if (!ok) {
       e.target.value = '';
       return;
@@ -133,7 +133,7 @@ export default function BackupRestorePage() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-royal-800">BACKUP &amp; RESTORE</h1>
             <p className="text-xs text-slate-500">
-              Daily encrypted database + document vault backups stored in primary &amp; separate secondary locations.
+              Daily encrypted database + ID proof document backups stored in primary &amp; separate secondary locations.
             </p>
           </div>
         </div>
@@ -186,7 +186,7 @@ export default function BackupRestorePage() {
       </div>
 
       <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 flex flex-wrap gap-4">
-        <span><b>Primary Backup Vault:</b> {summary?.primaryLocation}</span>
+        <span><b>Primary Backup Storage:</b> {summary?.primaryLocation}</span>
         <span><b>Secondary Offsite Path:</b> {summary?.secondaryLocation}</span>
       </div>
 

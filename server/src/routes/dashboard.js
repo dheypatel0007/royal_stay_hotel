@@ -4,12 +4,12 @@ const Customer = require('../models/Customer');
 const Booking = require('../models/Booking');
 const Transaction = require('../models/Transaction');
 const ActivityLog = require('../models/ActivityLog');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorize, isRoleAuthorized } = require('../middleware/auth');
 const { toISTDateISO } = require('../utils/istTime');
 
 const router = express.Router();
 
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'), async (req, res) => {
   try {
     const [rooms, customersCount, bookings, transactions, activityLogs] = await Promise.all([
       Room.find({}).sort({ floor: 1, roomNumber: 1 }),
@@ -62,8 +62,8 @@ router.get('/', authenticate, async (req, res) => {
       0
     );
 
-    const canSeeFinance = ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(req.user.role);
-    const canSeeBookings = ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(req.user.role);
+    const canSeeFinance = isRoleAuthorized(req.user.role, ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']);
+    const canSeeBookings = isRoleAuthorized(req.user.role, ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT']);
 
     res.json({
       stats: {

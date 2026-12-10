@@ -187,13 +187,20 @@ router.post('/signup', signupLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Registration rejected.' });
     }
 
-    // Strict privilege escalation prevention
-    if (body.role !== undefined && String(body.role).trim() !== '' && String(body.role).trim() !== 'RECEPTIONIST') {
-      console.warn(`[Security] Blocked signup privilege escalation attempt with role=${body.role}`);
-      return res.status(403).json({ message: 'Self-assignment of privileged roles is not permitted.' });
-    }
-    if (body.isAdmin || body.isSuperAdmin || body.isActive === true) {
-      return res.status(403).json({ message: 'Self-assignment of administrative privileges is not permitted.' });
+    // Completely block public staff/privileged account creation via signup
+    const requestedRole = body.role !== undefined ? String(body.role).trim().toUpperCase() : '';
+    const requestedType = body.accountType || body.userType || '';
+    if (
+      (requestedRole && requestedRole !== 'CUSTOMER') ||
+      String(requestedType).trim().toLowerCase() === 'staff' ||
+      body.isAdmin ||
+      body.isSuperAdmin ||
+      body.isStaff
+    ) {
+      console.warn(`[Security] Blocked public staff/privileged signup attempt with role=${body.role || requestedType}`);
+      return res.status(403).json({
+        message: 'Public staff registration is disabled. Staff accounts can only be created by an authorized Hotel Administrator.',
+      });
     }
 
     const fullName = String(body.fullName || body.name || '').trim();
@@ -244,23 +251,23 @@ router.post('/signup', signupLimiter, async (req, res) => {
       username,
       email,
       passwordHash,
-      role: 'RECEPTIONIST',
-      roleTitle: 'Receptionist (Pending Activation)',
+      role: 'CUSTOMER',
+      roleTitle: 'Customer',
       phone,
-      isActive: false,
-      emailVerified: false,
-      verificationTokenHash,
-      verificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      isActive: true,
+      emailVerified: true,
+      verificationTokenHash: '',
+      verificationExpiresAt: null,
       mustChangePassword: false,
       tokenVersion: 0,
       isSampleData: false,
     });
 
-    await logActivity(req, 'STAFF_SIGNUP_PENDING', 'User', created._id, `New staff registration (${username}) awaiting email verification / Admin approval`);
+    await logActivity(req, 'CUSTOMER_SIGNUP', 'User', created._id, `Public customer registration (${username})`);
 
     res.status(201).json({
-      message: 'Account registered successfully. Please verify your email or contact your Hotel Administrator for activation.',
-      emailVerificationPending: true,
+      message: 'Customer account created successfully. You can now sign in.',
+      emailVerificationPending: false,
       user: sanitizeUser(created),
     });
   } catch (err) {
@@ -413,8 +420,8 @@ router.post('/users', authenticate, authorize('SUPER_ADMIN', 'ADMIN'), async (re
     if (!['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'].includes(role)) {
       return res.status(400).json({ message: 'Invalid staff role.' });
     }
-    if (role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'ADMIN') {
-      return res.status(403).json({ message: 'Only administrators can assign Super Admin.' });
+    if (role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ message: 'Only Super Admin can assign the SUPER_ADMIN role.' });
     }
     if (String(password).length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters.' });
@@ -456,6 +463,9 @@ router.put('/users/:id', authenticate, authorize('SUPER_ADMIN', 'ADMIN'), valida
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found.' });
 
+    if (user.role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ message: 'Only Super Admin can modify a Super Admin account.' });
+    }
     const { name, email, role, roleTitle, phone, isActive, password, mustChangePassword } = req.body || {};
     if (name !== undefined) user.name = String(name).trim();
     if (email !== undefined) user.email = String(email).trim().toLowerCase();
@@ -463,7 +473,16 @@ router.put('/users/:id', authenticate, authorize('SUPER_ADMIN', 'ADMIN'), valida
       if (!['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'].includes(role)) {
         return res.status(400).json({ message: 'Invalid staff role.' });
       }
+      if (role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({ message: 'Only Super Admin can assign the SUPER_ADMIN role.' });
+      }
+      if (user.role !== role) {
+        user.tokenVersion = (Number(user.tokenVersion) || 0) + 1;
+      }
       user.role = role;
+      if (roleTitle === undefined) {
+        user.roleTitle = role;
+      }
     }
     if (roleTitle !== undefined) user.roleTitle = String(roleTitle).trim();
     if (phone !== undefined) user.phone = String(phone).trim();

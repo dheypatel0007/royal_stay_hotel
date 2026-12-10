@@ -13,7 +13,6 @@ const CheckOutPage = lazy(() => import('./pages/CheckOutPage'));
 const RoomsPage = lazy(() => import('./pages/RoomsPage'));
 const CustomersPage = lazy(() => import('./pages/CustomersPage'));
 const CustomerIdRecordsPage = lazy(() => import('./pages/CustomerIdRecordsPage'));
-const CustomerDocumentVaultPage = lazy(() => import('./pages/CustomerDocumentVaultPage'));
 const BillingPage = lazy(() => import('./pages/BillingPage'));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
 const ReceptionRegisterPage = lazy(() => import('./pages/ReceptionRegisterPage'));
@@ -47,6 +46,35 @@ function ProtectedRoute({ roles, children }) {
   return children;
 }
 
+function CustomerPortalScreen() {
+  const { user, settings, logout } = useAuth();
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+      <div className="max-w-lg w-full bg-white rounded-2xl border border-slate-200 shadow-xl p-7 space-y-5 text-center">
+        <div className="inline-flex px-3 py-1 rounded-full bg-royal-50 text-royal-800 text-xs font-bold uppercase tracking-wider">
+          Guest Portal
+        </div>
+        <h1 className="text-2xl font-extrabold text-royal-900">{settings.hotelName || 'ROYAL STAY HOTEL'}</h1>
+        <p className="text-sm text-slate-600">
+          Welcome, <b>{user?.name || user?.username}</b>. Your customer account is signed in.
+        </p>
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1 text-left">
+          <div><b>Check-In Time:</b> {settings.checkInTime || '12:00'} IST</div>
+          <div><b>Check-Out Time:</b> {settings.checkOutTime || '11:00'} IST</div>
+          {settings.contact && <div><b>Reception Desk:</b> {settings.contact}</div>}
+          {settings.address && <div><b>Address:</b> {settings.address}</div>}
+        </div>
+        <p className="text-xs text-slate-400">
+          Hotel staff operations are restricted to authorized personnel. Contact Front Desk for reservations or assistance.
+        </p>
+        <button type="button" onClick={logout} className="btn-primary w-full justify-center">
+          Sign Out
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AppRoutes() {
   const { user, loadingAuth } = useAuth();
 
@@ -55,6 +83,14 @@ function AppRoutes() {
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <PageLoader message="Verifying Royal Stay session..." />
       </div>
+    );
+  }
+
+  if (user?.role === 'CUSTOMER') {
+    return (
+      <Routes>
+        <Route path="*" element={<CustomerPortalScreen />} />
+      </Routes>
     );
   }
 
@@ -131,14 +167,6 @@ function AppRoutes() {
                   element={
                     <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
                       <CustomerIdRecordsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/document-vault"
-                  element={
-                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
-                      <CustomerDocumentVaultPage />
                     </ProtectedRoute>
                   }
                 />

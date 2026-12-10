@@ -38,6 +38,8 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 const makePng = (label) => Buffer.concat([PNG_MAGIC, Buffer.from(label)]);
 const makeJpg = (label) => Buffer.concat([JPEG_MAGIC, Buffer.from(label)]);
+const makeWebp = (label) => Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0x00, 0x00, 0x00]), Buffer.from('WEBP'), Buffer.from(label)]);
+const makeHeic = (label) => Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftypheic'), Buffer.from(label)]);
 const makePdf = (label) => Buffer.from(`%PDF-1.4\n% ${label}\n%%EOF`);
 const MEERA_PNG_BYTES = makePng('MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD');
 
@@ -47,21 +49,72 @@ let adminToken;
 let receptionToken;
 let accountantToken;
 let housekeepingToken;
+const testAgent = new http.Agent({ keepAlive: true, maxSockets: 2 });
 
 async function req(urlPath, { method = 'GET', token = '', body = null, headers: extraHeaders = {} } = {}) {
   const headers = { ...extraHeaders };
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body && !(body instanceof FormData)) {
+
+  let payloadBuffer = null;
+  if (body instanceof FormData) {
+    const serialized = new Request('http://localhost/upload', { method: method === 'GET' ? 'POST' : method, body });
+    headers['Content-Type'] = serialized.headers.get('content-type');
+    payloadBuffer = Buffer.from(await serialized.arrayBuffer());
+    headers['Content-Length'] = String(payloadBuffer.length);
+  } else if (body !== null && body !== undefined) {
     headers['Content-Type'] = 'application/json';
+    payloadBuffer = Buffer.from(JSON.stringify(body), 'utf8');
+    headers['Content-Length'] = String(payloadBuffer.length);
   }
-  const res = await fetch(`${baseUrl}${urlPath}`, {
-    method,
-    headers,
-    body: body && !(body instanceof FormData) ? JSON.stringify(body) : body,
-  });
-  const ct = res.headers.get('content-type') || '';
-  const data = ct.includes('application/json') ? await res.json() : Buffer.from(await res.arrayBuffer());
-  return { status: res.status, headers: res.headers, data };
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const target = new URL(`${baseUrl}${urlPath}`);
+      return await new Promise((resolve, reject) => {
+        const request = http.request(
+          {
+            hostname: target.hostname,
+            port: target.port,
+            path: `${target.pathname}${target.search}`,
+            method,
+            headers,
+            agent: testAgent,
+          },
+          (resp) => {
+            const chunks = [];
+            resp.on('data', (chunk) => chunks.push(chunk));
+            resp.on('end', () => {
+              const raw = Buffer.concat(chunks);
+              const ct = String(resp.headers['content-type'] || '');
+              const data = ct.includes('application/json')
+                ? JSON.parse(raw.length ? raw.toString('utf8') : 'null')
+                : raw;
+              resolve({
+                status: resp.statusCode,
+                headers: {
+                  get(name) {
+                    const v = resp.headers[String(name || '').toLowerCase()];
+                    if (v === undefined) return null;
+                    return Array.isArray(v) ? v.join(', ') : String(v);
+                  },
+                },
+                data,
+              });
+            });
+          }
+        );
+        request.on('error', reject);
+        if (payloadBuffer) request.write(payloadBuffer);
+        request.end();
+      });
+    } catch (err) {
+      if (attempt < 2 && ['EADDRINUSE', 'ECONNRESET'].includes(err?.code)) {
+        await new Promise((r) => setTimeout(r, 30));
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encrypted Backups', () => {
@@ -92,6 +145,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
   });
 
   after(async () => {
+    testAgent.destroy();
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -399,21 +453,27 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.ok(rCustom.data.records.some((r) => r.bookingCode === 'BK-20251101-0001'));
   });
 
-  it('4. Verifies Customer Document Vault encryption at rest, signed temporary streaming, verification, data-requests & legal delete', async () => {
-    const listRes = await req('/api/documents?q=Meera', { token: adminToken });
-    assert.equal(listRes.status, 200);
-    assert.ok(listRes.data.documents.length >= 1);
-    const vaultDoc = listRes.data.documents[0];
+  it('4. Verifies ID Proof Records encrypted storage at rest, verification, data-requests, Document Vault removal & Admin delete', async () => {
+    // Document Vault endpoints are removed/disabled (404)
+    assert.equal((await req('/api/documents', { token: adminToken })).status, 404);
+
+    // ID Proof Records lists Meera Nair with her encrypted document metadata cleanly
+    const idRecRes = await req('/api/customers/id-proof-records?q=Meera', { token: adminToken });
+    assert.equal(idRecRes.status, 200);
+    assert.ok(idRecRes.data.records.length >= 1);
+    const meeraRec = idRecRes.data.records[0];
+    assert.ok(meeraRec.latestDocument && meeraRec.latestDocument._id);
+    assert.ok(meeraRec.documentUploadDate);
 
     // Check raw file on disk in private_vault is encrypted (does NOT contain plaintext)
-    const docMeta = await CustomerDocument.findById(vaultDoc._id);
+    const docMeta = await CustomerDocument.findById(meeraRec.latestDocument._id);
     const encFile = path.join(PRIVATE_VAULT_DIR, path.basename(docMeta.storageReference));
-    assert.ok(fs.existsSync(encFile), 'Encrypted file must exist in private_vault');
+    assert.ok(fs.existsSync(encFile), 'Encrypted file must exist in private storage');
     const rawDiskText = fs.readFileSync(encFile).toString('utf8');
     assert.ok(!rawDiskText.includes('MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD'), 'Plaintext document bytes must never appear unencrypted on disk');
 
     // Verify document status (Pending -> Verified)
-    const verifyRes = await req(`/api/documents/${vaultDoc._id}/verify`, {
+    const verifyRes = await req(`/api/customers/${meeraRec.customerId}/documents/${meeraRec.latestDocument._id}/verify`, {
       method: 'PATCH',
       token: adminToken,
       body: { verificationStatus: 'Verified' },
@@ -421,32 +481,26 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal(verifyRes.status, 200);
     assert.equal(verifyRes.data.verificationStatus, 'Verified');
 
-    // Accountant denied signed URL (403); Admin gets short-lived signed URL -> streams decrypted bytes
-    const deniedSigned = await req(`/api/documents/${vaultDoc._id}/signed-url`, {
-      method: 'POST',
+    // Accountant denied decrypted document stream (403); Admin streams exact decrypted bytes
+    const deniedStream = await req(`/api/customers/${meeraRec.customerId}/documents/${meeraRec.latestDocument._id}/file`, {
       token: accountantToken,
-      body: { download: false },
     });
-    assert.equal(deniedSigned.status, 403);
+    assert.equal(deniedStream.status, 403);
 
-    const signedRes = await req(`/api/documents/${vaultDoc._id}/signed-url`, {
-      method: 'POST',
+    const streamRes = await req(`/api/customers/${meeraRec.customerId}/documents/${meeraRec.latestDocument._id}/file`, {
       token: adminToken,
-      body: { download: false },
     });
-    assert.equal(signedRes.status, 200);
-    assert.ok(signedRes.data.url.includes('sig='));
-
-    const streamRes = await req(signedRes.data.url);
     assert.equal(streamRes.status, 200);
     assert.equal(streamRes.data.toString(), MEERA_PNG_BYTES.toString());
 
-    // Invalid signature rejected (401)
-    const badStream = await req(`/api/documents/${vaultDoc._id}/stream?sig=tampered.sig`);
-    assert.equal(badStream.status, 401);
+    // Unauthenticated access denied (401)
+    assert.equal(
+      (await req(`/api/customers/${meeraRec.customerId}/documents/${meeraRec.latestDocument._id}/file`)).status,
+      401
+    );
 
     // Log a customer Data Access Request
-    const drRes = await req(`/api/customers/${vaultDoc.customerId}/data-request`, {
+    const drRes = await req(`/api/customers/${meeraRec.customerId}/data-request`, {
       method: 'POST',
       token: adminToken,
       body: { requestType: 'Access', notes: 'Customer requested copy of stay and document metadata' },
@@ -455,25 +509,27 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
 
     // Upload a temporary extra document and test Admin legal delete with audit reason
     const tmpFd = new FormData();
-    tmpFd.append('customerId', vaultDoc.customerId);
     tmpFd.append('documentType', 'Passport');
-    tmpFd.append('consentObtained', 'true');
-    tmpFd.append('document', new Blob([makePdf('TEMP-PASSPORT-DELETE-TEST')], { type: 'application/pdf' }), 'temp.pdf');
-    const upRes = await req('/api/documents', { method: 'POST', token: receptionToken, body: tmpFd });
+    tmpFd.append('documents', new Blob([makePdf('TEMP-PASSPORT-DELETE-TEST')], { type: 'application/pdf' }), 'temp.pdf');
+    const upRes = await req(`/api/customers/${meeraRec.customerId}/documents`, { method: 'POST', token: receptionToken, body: tmpFd });
     assert.equal(upRes.status, 201);
-    const tmpDocId = upRes.data._id;
+    const tmpDocId = upRes.data.documents[0]._id;
 
     // Missing reason rejected (400)
-    const delNoReason = await req(`/api/documents/${tmpDocId}`, { method: 'DELETE', token: adminToken, body: {} });
+    const delNoReason = await req(`/api/customers/${meeraRec.customerId}/documents/${tmpDocId}`, {
+      method: 'DELETE',
+      token: adminToken,
+      body: {},
+    });
     assert.equal(delNoReason.status, 400);
 
-    const delOk = await req(`/api/documents/${tmpDocId}`, {
+    const delOk = await req(`/api/customers/${meeraRec.customerId}/documents/${tmpDocId}`, {
       method: 'DELETE',
       token: adminToken,
       body: { reason: 'Customer withdrew consent for passport copy' },
     });
     assert.equal(delOk.status, 200);
-    const delAudit = await ActivityLog.find({ action: 'DELETE_VAULT_DOCUMENT' });
+    const delAudit = await ActivityLog.find({ action: 'DELETE_ID_DOCUMENT' });
     assert.ok(delAudit.length >= 1);
   });
 
@@ -557,14 +613,11 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal((await Invoice.find({})).length, beforeInvoices);
     assert.equal((await CustomerDocument.find({ isDeleted: { $ne: true } })).length, beforeDocs);
 
-    const restoredMeeraDoc = (await req('/api/documents?q=Meera', { token: adminToken })).data.documents[0];
-    assert.ok(restoredMeeraDoc, 'Meera Nair document metadata should be restored');
-    const signedAfter = await req(`/api/documents/${restoredMeeraDoc._id}/signed-url`, {
-      method: 'POST',
+    const restoredMeera = (await req('/api/customers/id-proof-records?q=Meera', { token: adminToken })).data.records[0];
+    assert.ok(restoredMeera && restoredMeera.latestDocument, 'Meera Nair document metadata should be restored');
+    const streamAfter = await req(`/api/customers/${restoredMeera.customerId}/documents/${restoredMeera.latestDocument._id}/file`, {
       token: adminToken,
-      body: { download: true },
     });
-    const streamAfter = await req(signedAfter.data.url);
     assert.equal(streamAfter.status, 200);
     assert.equal(streamAfter.data.toString(), MEERA_PNG_BYTES.toString());
 
@@ -596,7 +649,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.match(unknownApi.headers.get('content-type') || '', /application\/json/);
 
     // CORS allows Vercel origin when CORS_ORIGIN is not restricted
-    const corsRes = await fetch(`${baseUrl}/api/health`, {
+    const corsRes = await req('/api/health', {
       headers: { Origin: 'https://royal-stay-hotel.vercel.app' },
     });
     assert.equal(corsRes.status, 200);
@@ -922,57 +975,58 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal(roomsAfterRestart.data.find((r) => r.roomNumber === '103').pricePerNight, 2400);
   });
 
-  it('10. Verifies upgraded Identity Document Upload System (Masked/Non-Masked Aadhaar, all ID types, JPG/JPEG/PNG/PDF, magic-byte validation, replacement & access restrictions)', async () => {
+  it('10. Verifies Universal ID Document Upload System (Masked/Non-Masked Aadhaar, all ID types, PDF/JPG/JPEG/PNG/WEBP/HEIC, camera upload, dedup, oversized & replacement)', async () => {
     const custList = await req('/api/customers?q=Vikram', { token: adminToken });
     const custId = custList.data[0]._id;
 
-    // 1. Upload Masked Aadhaar (PNG), PAN Card (JPG), Passport (JPEG), Driving Licence (PDF), Voter ID (PNG), Other Govt ID (PDF)
+    // 1. Upload Masked Aadhaar (PNG), Aadhaar Card (JPG), PAN Card (JPG), Passport (JPEG), Driving Licence (PDF), Voter ID (WEBP), Other Govt ID (PDF) & Mobile Camera (HEIC + empty MIME JPEG)
     const uploadCases = [
-      { docType: 'Masked Aadhaar', mask: 'Masked', file: makePng('MASKED-AADHAAR-VAULT'), mime: 'image/png', name: 'aadhaar-masked.png', expectedFmt: 'PNG' },
+      { docType: 'Masked Aadhaar', mask: 'Masked', file: makePng('MASKED-AADHAAR-1'), mime: 'image/png', name: 'aadhaar-masked.png', expectedFmt: 'PNG' },
       { docType: 'Aadhaar Card', mask: 'Masked', file: makeJpg('AADHAAR-CARD-MASKED'), mime: 'image/jpeg', name: 'aadhaar-card.jpg', expectedFmt: 'JPG' },
-      { docType: 'PAN Card', mask: 'Not Applicable', file: makeJpg('PAN-VAULT-JPG'), mime: 'image/jpeg', name: 'pan-card.jpg', expectedFmt: 'JPG' },
-      { docType: 'Passport', mask: 'Not Applicable', file: makeJpg('PASSPORT-VAULT-JPEG'), mime: 'image/jpeg', name: 'passport.jpeg', expectedFmt: 'JPEG' },
-      { docType: 'Driving Licence', mask: 'Not Applicable', file: makePdf('DL-VAULT-PDF'), mime: 'application/pdf', name: 'dl.pdf', expectedFmt: 'PDF' },
-      { docType: 'Voter ID', mask: 'Not Applicable', file: makePng('VOTER-ID-PNG'), mime: 'image/png', name: 'voter.png', expectedFmt: 'PNG' },
+      { docType: 'PAN Card', mask: 'Not Applicable', file: makeJpg('PAN-CARD-JPG'), mime: 'image/jpeg', name: 'pan-card.jpg', expectedFmt: 'JPG' },
+      { docType: 'Passport', mask: 'Not Applicable', file: makeJpg('PASSPORT-JPEG'), mime: 'image/jpeg', name: 'passport.jpeg', expectedFmt: 'JPEG' },
+      { docType: 'Driving Licence', mask: 'Not Applicable', file: makePdf('DL-PDF'), mime: 'application/pdf', name: 'dl.pdf', expectedFmt: 'PDF' },
+      { docType: 'Voter ID', mask: 'Not Applicable', file: makeWebp('VOTER-ID-WEBP'), mime: 'image/webp', name: 'voter.webp', expectedFmt: 'WEBP' },
       { docType: 'Other Government ID', mask: 'Not Applicable', file: makePdf('OTHER-GOV-ID-PDF'), mime: 'application/pdf', name: 'govid.pdf', expectedFmt: 'PDF' },
+      { docType: 'Passport', mask: 'Not Applicable', file: makeHeic('IPHONE-CAMERA-HEIC'), mime: 'image/heic', name: 'cam-passport.heic', expectedFmt: 'HEIC' },
+      { docType: 'PAN Card', mask: 'Not Applicable', file: makeJpg('MOBILE-CAMERA-GENERIC-MIME'), mime: 'application/octet-stream', name: 'camera_capture.jpg', expectedFmt: 'JPG' },
     ];
 
     let firstUploadedDocId = '';
     for (const c of uploadCases) {
       const fd = new FormData();
-      fd.append('customerId', custId);
       fd.append('documentType', c.docType);
       fd.append('aadhaarMaskStatus', c.mask);
-      fd.append('consentObtained', 'true');
-      fd.append('document', new Blob([c.file], { type: c.mime }), c.name);
-      const res = await req('/api/documents', { method: 'POST', token: receptionToken, body: fd });
+      fd.append('documents', new Blob([c.file], { type: c.mime }), c.name);
+      const res = await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: fd });
       assert.equal(res.status, 201, `Upload ${c.docType} (${c.name}) should succeed`);
-      assert.equal(res.data.fileFormat, c.expectedFmt);
-      assert.equal(res.data.aadhaarMaskStatus, c.mask);
-      assert.equal(res.data.encrypted, true);
-      if (!firstUploadedDocId) firstUploadedDocId = res.data._id;
+      const doc = res.data.documents[0];
+      assert.equal(doc.fileFormat, c.expectedFmt);
+      assert.equal(doc.aadhaarMaskStatus, c.mask);
+      assert.equal(doc.encrypted, true);
+      if (!firstUploadedDocId) firstUploadedDocId = doc._id;
 
-      // Verify encrypted file on disk contains no plaintext and signed URL streams exact bytes
-      const encPath = path.join(PRIVATE_VAULT_DIR, path.basename(res.data.storageReference));
+      // Verify DB metadata encrypted on disk and decrypted streaming returns exact bytes
+      const dbDoc = await CustomerDocument.findById(doc._id);
+      const encPath = path.join(PRIVATE_VAULT_DIR, path.basename(dbDoc.storageReference));
       assert.ok(fs.existsSync(encPath));
-      const signed = await req(`/api/documents/${res.data._id}/signed-url`, {
-        method: 'POST',
-        token: adminToken,
-        body: { download: false },
-      });
-      assert.equal(signed.status, 200);
-      const streamed = await req(signed.data.url);
+
+      const streamed = await req(`/api/customers/${custId}/documents/${doc._id}/file`, { token: adminToken });
       assert.equal(streamed.status, 200);
       assert.equal(streamed.data.toString(), c.file.toString());
     }
 
-    // 2. Non-Masked Aadhaar rejected when aadhaarLegalAuthorization is false -> 400
+    // Duplicate upload prevention -> 409 when uploading exact same bytes again
+    const dupFd = new FormData();
+    dupFd.append('documentType', 'Masked Aadhaar');
+    dupFd.append('documents', new Blob([uploadCases[0].file], { type: 'image/png' }), 'dup.png');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: dupFd })).status, 409);
+
+    // Non-Masked Aadhaar rejected when aadhaarLegalAuthorization is false -> 400
     const nonMaskedDeny = new FormData();
-    nonMaskedDeny.append('customerId', custId);
     nonMaskedDeny.append('documentType', 'Non-Masked Aadhaar');
-    nonMaskedDeny.append('consentObtained', 'true');
-    nonMaskedDeny.append('document', new Blob([makePdf('NON-MASKED-AADHAAR')], { type: 'application/pdf' }), 'full-aadhaar.pdf');
-    assert.equal((await req('/api/documents', { method: 'POST', token: adminToken, body: nonMaskedDeny })).status, 400);
+    nonMaskedDeny.append('documents', new Blob([makePdf('NON-MASKED-AADHAAR')], { type: 'application/pdf' }), 'full-aadhaar.pdf');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: adminToken, body: nonMaskedDeny })).status, 400);
 
     // Enable aadhaarLegalAuthorization -> Non-Masked Aadhaar upload succeeds (201) -> restore setting to false
     await req('/api/settings', {
@@ -981,13 +1035,11 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       body: { aadhaarLegalAuthorization: true, aadhaarAuthorizationNote: 'Statutory KYC test authorization' },
     });
     const nonMaskedAllow = new FormData();
-    nonMaskedAllow.append('customerId', custId);
     nonMaskedAllow.append('documentType', 'Non-Masked Aadhaar');
-    nonMaskedAllow.append('consentObtained', 'true');
-    nonMaskedAllow.append('document', new Blob([makePdf('NON-MASKED-AADHAAR-AUTHORIZED')], { type: 'application/pdf' }), 'full-aadhaar-auth.pdf');
-    const nonMaskedOk = await req('/api/documents', { method: 'POST', token: adminToken, body: nonMaskedAllow });
+    nonMaskedAllow.append('documents', new Blob([makePdf('NON-MASKED-AADHAAR-AUTHORIZED')], { type: 'application/pdf' }), 'full-aadhaar-auth.pdf');
+    const nonMaskedOk = await req(`/api/customers/${custId}/documents`, { method: 'POST', token: adminToken, body: nonMaskedAllow });
     assert.equal(nonMaskedOk.status, 201);
-    assert.equal(nonMaskedOk.data.aadhaarMaskStatus, 'Non-Masked');
+    assert.equal(nonMaskedOk.data.documents[0].aadhaarMaskStatus, 'Non-Masked');
 
     await req('/api/settings', {
       method: 'PUT',
@@ -995,29 +1047,34 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       body: { aadhaarLegalAuthorization: false, aadhaarAuthorizationNote: '' },
     });
 
-    // 3. Invalid file rejection: unsupported .txt MIME, spoofed PNG bytes, PDF disguised as image
+    // Invalid & executable file rejection + oversized file rejection (> 10 MB)
     const txtFd = new FormData();
-    txtFd.append('customerId', custId);
     txtFd.append('documentType', 'PAN Card');
-    txtFd.append('consentObtained', 'true');
-    txtFd.append('document', new Blob([Buffer.from('plain text')], { type: 'text/plain' }), 'notes.txt');
-    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: txtFd })).status, 400);
+    txtFd.append('documents', new Blob([Buffer.from('plain text')], { type: 'text/plain' }), 'notes.txt');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: txtFd })).status, 400);
+
+    const exeFd = new FormData();
+    exeFd.append('documentType', 'Passport');
+    exeFd.append('documents', new Blob([Buffer.from('MZ\x90\x00EXECUTABLE')], { type: 'application/octet-stream' }), 'payload.exe');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: exeFd })).status, 400);
 
     const fakePdfFd = new FormData();
-    fakePdfFd.append('customerId', custId);
     fakePdfFd.append('documentType', 'Passport');
-    fakePdfFd.append('consentObtained', 'true');
-    fakePdfFd.append('document', new Blob([Buffer.from('NOT-A-PDF-HEADER')], { type: 'application/pdf' }), 'bad.pdf');
-    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: fakePdfFd })).status, 400);
+    fakePdfFd.append('documents', new Blob([Buffer.from('NOT-A-PDF-HEADER')], { type: 'application/pdf' }), 'bad.pdf');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: fakePdfFd })).status, 400);
 
     const mimeMismatchFd = new FormData();
-    mimeMismatchFd.append('customerId', custId);
     mimeMismatchFd.append('documentType', 'Passport');
-    mimeMismatchFd.append('consentObtained', 'true');
-    mimeMismatchFd.append('document', new Blob([makePdf('PDF-IN-PNG')], { type: 'image/png' }), 'sneaky.png');
-    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: mimeMismatchFd })).status, 400);
+    mimeMismatchFd.append('documents', new Blob([makePdf('PDF-IN-PNG')], { type: 'image/png' }), 'sneaky.png');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: mimeMismatchFd })).status, 400);
 
-    // 4. Replace an uploaded document -> updates metadata, removes old encrypted blob, streams new decrypted bytes
+    const oversizedBuf = Buffer.concat([PNG_MAGIC, Buffer.alloc(10 * 1024 * 1024 + 1024, 0x41)]);
+    const oversizedFd = new FormData();
+    oversizedFd.append('documentType', 'PAN Card');
+    oversizedFd.append('documents', new Blob([oversizedBuf], { type: 'image/png' }), 'huge.png');
+    assert.equal((await req(`/api/customers/${custId}/documents`, { method: 'POST', token: receptionToken, body: oversizedFd })).status, 400);
+
+    // Replace an uploaded document -> updates metadata, removes old encrypted blob, streams new decrypted bytes
     const oldMeta = await CustomerDocument.findById(firstUploadedDocId);
     const oldEncPath = path.join(PRIVATE_VAULT_DIR, path.basename(oldMeta.storageReference));
     assert.ok(fs.existsSync(oldEncPath));
@@ -1027,29 +1084,29 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     repFd.append('documentType', 'Masked Aadhaar');
     repFd.append('aadhaarMaskStatus', 'Masked');
     repFd.append('document', new Blob([replacementPdf], { type: 'application/pdf' }), 'replaced-aadhaar.pdf');
-    const repRes = await req(`/api/documents/${firstUploadedDocId}/replace`, { method: 'PUT', token: receptionToken, body: repFd });
+    const repRes = await req(`/api/customers/${custId}/documents/${firstUploadedDocId}`, {
+      method: 'PUT',
+      token: receptionToken,
+      body: repFd,
+    });
     assert.equal(repRes.status, 200);
     assert.equal(repRes.data.originalName, 'replaced-aadhaar.pdf');
     assert.equal(repRes.data.fileFormat, 'PDF');
     assert.equal(fs.existsSync(oldEncPath), false, 'Previous encrypted blob should be removed after replacement');
 
-    const signedReplaced = await req(`/api/documents/${firstUploadedDocId}/signed-url`, {
-      method: 'POST',
+    const streamedReplaced = await req(`/api/customers/${custId}/documents/${firstUploadedDocId}/file`, {
       token: adminToken,
-      body: { download: false },
     });
-    const streamedReplaced = await req(signedReplaced.data.url);
     assert.equal(streamedReplaced.status, 200);
     assert.equal(streamedReplaced.data.toString(), replacementPdf.toString());
 
-    // 5. Unauthorized access blocked (Accountant & Housekeeping always 403; Receptionist 403 if Admin restricts roles to ['ADMIN'])
-    assert.equal((await req('/api/documents', { token: accountantToken })).status, 403);
-    assert.equal((await req('/api/documents', { token: housekeepingToken })).status, 403);
+    // Unauthorized access blocked (Accountant & Housekeeping always 403; Receptionist 403 if Admin restricts roles to ['ADMIN'])
+    assert.equal((await req('/api/customers/id-proof-records', { token: accountantToken })).status, 403);
+    assert.equal((await req('/api/customers/id-proof-records', { token: housekeepingToken })).status, 403);
 
     await req('/api/settings', { method: 'PUT', token: adminToken, body: { idProofAuthorizedRoles: ['ADMIN'] } });
-    assert.equal((await req('/api/documents', { token: receptionToken })).status, 403);
     assert.equal(
-      (await req(`/api/documents/${firstUploadedDocId}/signed-url`, { method: 'POST', token: receptionToken, body: {} })).status,
+      (await req(`/api/customers/${custId}/documents/${firstUploadedDocId}/file`, { token: receptionToken })).status,
       403
     );
     await req('/api/settings', { method: 'PUT', token: adminToken, body: { idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'] } });
@@ -1063,8 +1120,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       '/api/expenses/dashboard',
       '/api/expenses/profit-loss',
       '/api/transactions',
-      '/api/documents',
-      '/api/settings',
+      '/api/settings/backups',
       '/api/auth/users',
     ]) {
       const unauth = await req(protectedPath);
@@ -1099,7 +1155,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal((await req('/api/auth/users', { token: receptionToken })).status, 403);
 
     assert.equal((await req('/api/customers', { token: accountantToken })).status, 403);
-    assert.equal((await req('/api/documents', { token: accountantToken })).status, 403);
+    assert.equal((await req('/api/customers/id-proof-records', { token: accountantToken })).status, 403);
     assert.equal((await req('/api/settings', { method: 'PUT', token: accountantToken, body: { hotelName: 'Hacked' } })).status, 403);
     assert.equal((await req('/api/settings/backups', { token: accountantToken })).status, 403);
     const accSearch = await req('/api/search?q=meera', { token: accountantToken });
@@ -1211,7 +1267,21 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal(strongChange.status, 200);
     assert.equal((await req('/api/auth/me', { token: oldToken })).status, 401, 'Old JWT invalidated after password change');
 
-    // 7. Secure Signup validations, privilege escalation prevention, duplicate prevention, activation flow
+    // 7. Public Customer Signup works & Public Staff Registration is blocked (403)
+    const staffSignupBlocked = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Public Staff Try',
+        username: 'pub_staff_try',
+        email: 'pubstaff@royalstay.test',
+        mobile: '9876543298',
+        password: 'StrongPassword!99',
+        confirmPassword: 'StrongPassword!99',
+        role: 'RECEPTIONIST',
+      },
+    });
+    assert.equal(staffSignupBlocked.status, 403);
+
     const escalationTry = await req('/api/auth/signup', {
       method: 'POST',
       body: {
@@ -1256,28 +1326,40 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     const validSignup = await req('/api/auth/signup', {
       method: 'POST',
       body: {
-        fullName: 'New Front Desk Staff',
-        username: 'new_desk_staff',
-        email: 'newdesk@royalstay.test',
+        fullName: 'Public Guest User',
+        username: 'guest_signup_user',
+        email: 'guest@royalstay.test',
         mobile: '9876501122',
-        password: 'DeskStrong#Password1',
-        confirmPassword: 'DeskStrong#Password1',
+        password: 'GuestStrong#Password1',
+        confirmPassword: 'GuestStrong#Password1',
       },
     });
     assert.equal(validSignup.status, 201);
-    assert.equal(validSignup.data.emailVerificationPending, true);
-    assert.equal(validSignup.data.user.isActive, false);
+    assert.equal(validSignup.data.user.role, 'CUSTOMER');
+    assert.equal(validSignup.data.user.isActive, true);
 
-    // Duplicate username / email / mobile rejected -> 409
+    // Public customer can sign in, but gets 403 on all staff/hotel endpoints
+    const custLogin = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'guest_signup_user', password: 'GuestStrong#Password1' },
+    });
+    assert.equal(custLogin.status, 200);
+    const custToken = custLogin.data.token;
+    assert.equal((await req('/api/dashboard', { token: custToken })).status, 403);
+    assert.equal((await req('/api/rooms', { token: custToken })).status, 403);
+    assert.equal((await req('/api/customers', { token: custToken })).status, 403);
+    assert.equal((await req('/api/auth/users', { token: custToken })).status, 403);
+
+    // Duplicate email / mobile rejected -> 409
     const dupEmail = await req('/api/auth/signup', {
       method: 'POST',
       body: {
         fullName: 'Duplicate Email',
         username: 'unique_uname_1',
-        email: 'newdesk@royalstay.test',
+        email: 'guest@royalstay.test',
         mobile: '9876509988',
-        password: 'DeskStrong#Password1',
-        confirmPassword: 'DeskStrong#Password1',
+        password: 'GuestStrong#Password1',
+        confirmPassword: 'GuestStrong#Password1',
       },
     });
     assert.equal(dupEmail.status, 409);
@@ -1289,23 +1371,32 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
         username: 'unique_uname_2',
         email: 'unique2@royalstay.test',
         mobile: '9876501122',
-        password: 'DeskStrong#Password1',
-        confirmPassword: 'DeskStrong#Password1',
+        password: 'GuestStrong#Password1',
+        confirmPassword: 'GuestStrong#Password1',
       },
     });
     assert.equal(dupMobile.status, 409);
 
-    // Unverified user cannot log in until activated
-    const unverifiedLogin = await req('/api/auth/login', {
-      method: 'POST',
-      body: { username: 'new_desk_staff', password: 'DeskStrong#Password1' },
+    // Admin can update staff role & deactivate; ADMIN cannot escalate self/others to SUPER_ADMIN
+    const rolePromotionBlocked = await req(`/api/auth/users/${createdStaffRecord._id}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { role: 'SUPER_ADMIN' },
     });
-    assert.equal(unverifiedLogin.status, 401);
+    assert.equal(rolePromotionBlocked.status, 403);
+
+    const roleUpdateOk = await req(`/api/auth/users/${createdStaffRecord._id}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { role: 'ACCOUNTANT' },
+    });
+    assert.equal(roleUpdateOk.status, 200);
+    assert.equal(roleUpdateOk.data.role, 'ACCOUNTANT');
 
     // Forgot password returns generic response for both existing & unknown users
     const forgotKnown = await req('/api/auth/forgot-password', {
       method: 'POST',
-      body: { identifier: 'newdesk@royalstay.test' },
+      body: { identifier: 'guest@royalstay.test' },
     });
     const forgotUnknown = await req('/api/auth/forgot-password', {
       method: 'POST',
@@ -1350,15 +1441,8 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     assert.equal(xssExpense.status, 201);
     assert.equal(xssExpense.data.title.includes('<script>'), false, 'XSS payload must be sanitized');
 
-    const traceStatus = await new Promise((resolve, reject) => {
-      const r = http.request(`${baseUrl}/api/health`, { method: 'TRACE' }, (resp) => {
-        resp.resume();
-        resolve(resp.statusCode);
-      });
-      r.on('error', reject);
-      r.end();
-    });
-    assert.equal(traceStatus, 405);
+    const traceRes = await req('/api/health', { method: 'TRACE' });
+    assert.equal(traceRes.status, 405);
 
     // 9. SUPER_ADMIN role behaves with full Admin permissions & cannot be created via public signup
     const superAdminUser = await User.create({

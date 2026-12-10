@@ -92,6 +92,20 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleChangeUserRole(u, nextRole) {
+    if (!nextRole || nextRole === u.role) return;
+    try {
+      await apiFetch(`/api/auth/users/${u._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ role: nextRole }),
+      });
+      showToast(`Updated role for ${u.username} to ${nextRole}.`);
+      loadAdminExtras();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function handleResetPasswordSubmit(e) {
     e.preventDefault();
     if (!resetTarget || !resetPass) return;
@@ -377,7 +391,26 @@ export default function SettingsPage() {
                 <tr key={u._id}>
                   <td className="px-3 py-2.5 font-bold">{u.name}</td>
                   <td className="px-3 py-2.5 font-mono">{u.username}</td>
-                  <td className="px-3 py-2.5 font-bold text-royal-800">{u.roleTitle || u.role}</td>
+                  <td className="px-3 py-2.5 font-bold text-royal-800">
+                    {['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'].includes(u.role) ? (
+                      <select
+                        className="input-field h-7 text-xs py-0 px-2 w-auto font-bold text-royal-800"
+                        value={u.role}
+                        disabled={u.role === 'SUPER_ADMIN' && user?.role !== 'SUPER_ADMIN'}
+                        onChange={(e) => handleChangeUserRole(u, e.target.value)}
+                      >
+                        {user?.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">SUPER_ADMIN</option>}
+                        <option value="ADMIN">ADMIN</option>
+                        <option value="RECEPTIONIST">RECEPTIONIST</option>
+                        <option value="ACCOUNTANT">ACCOUNTANT</option>
+                        <option value="HOUSEKEEPING">HOUSEKEEPING</option>
+                      </select>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">
+                        {u.roleTitle || u.role}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-3 py-2.5">{u.phone || '-'}</td>
                   <td className="px-3 py-2.5">
                     {u.mustChangePassword ? (
@@ -428,9 +461,9 @@ export default function SettingsPage() {
                   type="password"
                   autoFocus
                   required
-                  minLength={4}
+                  minLength={8}
                   className="input-field"
-                  placeholder="Enter new password"
+                  placeholder="Enter new password (min 8 chars)"
                   value={resetPass}
                   onChange={(e) => setResetPass(e.target.value)}
                 />

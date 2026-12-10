@@ -58,7 +58,7 @@ export default function CustomersPage() {
     }
   }
 
-  const isFrontDesk = ['ADMIN', 'RECEPTIONIST'].includes(user?.role);
+  const isFrontDesk = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(user?.role);
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">

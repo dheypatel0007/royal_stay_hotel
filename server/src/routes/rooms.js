@@ -9,7 +9,7 @@ const { STANDARD_FACILITIES_AC, STANDARD_FACILITIES_NON_AC } = require('../seed'
 
 const router = express.Router();
 
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'), async (req, res) => {
   try {
     const { floor, status, acType, housekeepingStatus, checkInDate, expectedCheckOutDate } = req.query;
     let rooms = await Room.find({}).sort({ floor: 1, roomNumber: 1 });

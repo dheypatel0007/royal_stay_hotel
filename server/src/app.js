@@ -17,12 +17,12 @@ const transactionRoutes = require('./routes/transactions');
 const invoiceRoutes = require('./routes/invoices');
 const reportRoutes = require('./routes/reports');
 const searchRoutes = require('./routes/search');
-const documentRoutes = require('./routes/documents');
 const backupRoutes = require('./routes/backups');
 const exportRoutes = require('./routes/exports');
 const expenseRoutes = require('./routes/expenses');
 const { getDbMode } = require('./db/connection');
 const { rejectUnsafeMethods, requestSanitizer } = require('./middleware/security');
+const { MAX_DOCUMENT_BYTES } = require('./utils/fileValidator');
 
 function buildCorsOptions() {
   const configured = [
@@ -132,7 +132,6 @@ function createApp() {
   app.use('/api/invoices', invoiceRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/search', searchRoutes);
-  app.use('/api/documents', documentRoutes);
   app.use('/api/backups', backupRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/expenses', expenseRoutes);
@@ -157,13 +156,25 @@ function createApp() {
   }
 
   app.use((err, req, res, next) => {
-    const status = err.status || (err.name === 'CastError' || err.name === 'ValidationError' ? 400 : 500);
+    const isMulter = err && err.name === 'MulterError';
+    const isTooLarge = err && err.type === 'entity.too.large';
+    const status = isMulter
+      ? 400
+      : isTooLarge
+      ? 413
+      : err.status || (err.name === 'CastError' || err.name === 'ValidationError' ? 400 : 500);
     console.error(`[API Error] ${req.method} ${req.originalUrl} -> ${status}: ${err.message}`);
-    if (err && err.name === 'MulterError') {
-      const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file exceeds the 10 MB size limit.' : err.message;
+    if (isMulter) {
+      const maxMb = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
+      const msg =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? `Uploaded file exceeds the ${maxMb} MB size limit.`
+          : err.code === 'LIMIT_UNEXPECTED_FILE'
+          ? 'Too many files selected or unexpected upload field.'
+          : err.message;
       return res.status(400).json({ message: msg });
     }
-    if (err && err.type === 'entity.too.large') {
+    if (isTooLarge) {
       return res.status(413).json({ message: 'Request payload exceeds allowed size limit.' });
     }
     const isProd = process.env.NODE_ENV === 'production';
