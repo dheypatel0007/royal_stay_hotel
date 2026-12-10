@@ -141,6 +141,81 @@ export function authUrl(path) {
   return `${resolved}${sep}token=${encodeURIComponent(token)}`;
 }
 
+/**
+ * Uploads FormData with real byte-level progress tracking (0-100) via XMLHttpRequest.
+ */
+export function apiUploadWithProgress(url, formData, { method = 'POST', onProgress = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const token = getToken();
+    const targetUrl = resolveApiUrl(url);
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, targetUrl, true);
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    if (xhr.upload && typeof onProgress === 'function') {
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          const pct = Math.min(100, Math.max(0, Math.round((evt.loaded / evt.total) * 100)));
+          onProgress(pct);
+        }
+      };
+    }
+
+    xhr.onload = () => {
+      if (xhr.status === 401 && !url.includes('/api/auth/login')) {
+        clearSession();
+        window.dispatchEvent(new Event('rsh-unauthorized'));
+      }
+      const contentType = xhr.getResponseHeader('content-type') || '';
+      const rawText = xhr.responseText || '';
+      const isJson = contentType.includes('application/json');
+      let data = rawText;
+      if (isJson) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = rawText;
+        }
+      }
+
+      const looksLikeHtml =
+        !isJson &&
+        typeof data === 'string' &&
+        (contentType.includes('text/html') || /^\s*<!doctype\s+html/i.test(data) || /<html[\s>]/i.test(data));
+      if (looksLikeHtml) {
+        const err = new Error('API request received HTML instead of JSON. Ensure VITE_API_URL points to the backend server.');
+        err.status = xhr.status || 502;
+        reject(err);
+        return;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (typeof onProgress === 'function') onProgress(100);
+        resolve(data);
+        return;
+      }
+
+      const msg =
+        (data && data.message) ||
+        (typeof data === 'string' && data.trim() ? data : '') ||
+        `Upload failed (HTTP ${xhr.status})`;
+      const err = new Error(msg);
+      err.status = xhr.status;
+      reject(err);
+    };
+
+    xhr.onerror = () => {
+      const err = new Error('Network error while uploading document. Please verify backend server connectivity.');
+      err.status = 0;
+      reject(err);
+    };
+
+    xhr.send(formData);
+  });
+}
+
 export function formatMoney(amount, symbol = '₹') {
   const n = Number(amount) || 0;
   return `${symbol}${n.toLocaleString('en-IN')}`;

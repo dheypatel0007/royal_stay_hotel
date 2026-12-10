@@ -15,7 +15,17 @@ const customerSchema = new mongoose.Schema(
     nationality: { type: String, required: true, trim: true, default: 'Indian' },
     idProofType: {
       type: String,
-      enum: ['Aadhaar Card', 'PAN Card', 'Passport', 'Driving Licence', 'Voter ID', 'Other Government ID', 'Other'],
+      enum: [
+        'Aadhaar Card',
+        'Masked Aadhaar',
+        'Non-Masked Aadhaar',
+        'PAN Card',
+        'Passport',
+        'Driving Licence',
+        'Voter ID',
+        'Other Government ID',
+        'Other',
+      ],
       required: true,
     },
     idProofNumber: { type: String, required: true, trim: true },

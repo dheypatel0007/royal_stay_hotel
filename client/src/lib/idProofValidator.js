@@ -1,11 +1,38 @@
 export const ID_PROOF_OPTIONS = [
   'Aadhaar Card',
+  'Masked Aadhaar',
+  'Non-Masked Aadhaar',
   'PAN Card',
   'Passport',
   'Driving Licence',
   'Voter ID',
   'Other Government ID',
 ];
+
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_DOC_EXTS = ['.jpg', '.jpeg', '.png', '.pdf'];
+const ALLOWED_DOC_MIMES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
+
+export function isAadhaarOption(type) {
+  return ['Aadhaar Card', 'Masked Aadhaar', 'Non-Masked Aadhaar'].includes(String(type || '').trim());
+}
+
+export function validateDocumentFileClient(file) {
+  if (!file) return { valid: true, message: '' };
+  const name = String(file.name || '').toLowerCase();
+  const hasAllowedExt = ALLOWED_DOC_EXTS.some((ext) => name.endsWith(ext));
+  const hasAllowedMime = !file.type || ALLOWED_DOC_MIMES.includes(String(file.type).toLowerCase());
+  if (!hasAllowedExt || !hasAllowedMime) {
+    return { valid: false, message: 'Invalid file type. Allowed formats: JPG, JPEG, PNG, PDF.' };
+  }
+  if (file.size <= 0) {
+    return { valid: false, message: 'Selected file is empty.' };
+  }
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    return { valid: false, message: 'File exceeds maximum allowed size of 10 MB.' };
+  }
+  return { valid: true, message: '' };
+}
 
 export function validateIdProofClient({
   idProofType,
@@ -29,7 +56,7 @@ export function validateIdProofClient({
     return { valid: true, normalized: raw.replace(/\s+/g, ' ').toUpperCase(), message: '' };
   }
 
-  if (type === 'Aadhaar Card') {
+  if (isAadhaarOption(type)) {
     const compact = raw.replace(/[\s-]+/g, '').toUpperCase();
     const isMasked = /^[X*]{8}\d{4}$/.test(compact);
     const isFull12 = /^\d{12}$/.test(compact) && !/^(\d)\1{11}$/.test(compact);
@@ -39,7 +66,13 @@ export function validateIdProofClient({
         message: 'Aadhaar must be Masked Aadhaar (XXXX-XXXX-1234) or 12 numeric digits.',
       };
     }
-    if (!aadhaarLegalAuthorization) {
+    if (type === 'Non-Masked Aadhaar' && !aadhaarLegalAuthorization) {
+      return {
+        valid: false,
+        message: 'Non-Masked Aadhaar requires Admin Legal Authorization in Settings. Select Masked Aadhaar instead.',
+      };
+    }
+    if (type === 'Masked Aadhaar' || !aadhaarLegalAuthorization) {
       return { valid: true, normalized: `XXXX-XXXX-${compact.slice(-4)}`, message: '' };
     }
     return { valid: true, normalized: compact, message: '' };
@@ -112,7 +145,7 @@ export function validateIdProofClient({
 }
 
 export function getIdPlaceholder(type) {
-  if (type === 'Aadhaar Card') return 'Masked XXXX-XXXX-1234 (or 12 digits)';
+  if (isAadhaarOption(type)) return 'Masked XXXX-XXXX-1234 (or 12 digits)';
   if (type === 'PAN Card') return '10-char PAN (e.g. ABCDE1234F)';
   if (type === 'Passport') return 'Passport No. (e.g. P1234567)';
   if (type === 'Driving Licence') return 'DL No. (e.g. GJ01 20190045123)';

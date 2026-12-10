@@ -10,9 +10,10 @@ const Invoice = require('../models/Invoice');
 const HotelSettings = require('../models/HotelSettings');
 const { authenticate, authorize, logActivity } = require('../middleware/auth');
 const { toISTDateISO } = require('../utils/istTime');
-const { validateAndNormalizeIdProof } = require('../utils/idProofValidator');
+const { validateAndNormalizeIdProof, validateAadhaarDocumentPolicy } = require('../utils/idProofValidator');
+const { validateUploadedIdentityFile } = require('../utils/fileValidator');
 const { generateCustomerCode, generateDocumentCode } = require('../utils/counters');
-const { putEncryptedObject, getDecryptedObject } = require('../utils/objectStorage');
+const { putEncryptedObject, getDecryptedObject, deleteEncryptedObject } = require('../utils/objectStorage');
 
 const router = express.Router();
 
@@ -22,8 +23,12 @@ const uploadMemory = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_, file, cb) => {
-    if (/^(image\/(png|jpe?g|webp)|application\/pdf)$/i.test(file.mimetype)) cb(null, true);
-    else cb(new Error('Document must be JPG, JPEG, PNG, or PDF (max 10 MB).'));
+    if (/^(image\/(png|jpe?g)|application\/pdf)$/i.test(file.mimetype)) cb(null, true);
+    else {
+      const err = new Error('Document must be JPG, JPEG, PNG, or PDF (max 10 MB).');
+      err.status = 400;
+      cb(err);
+    }
   },
 });
 
@@ -71,23 +76,57 @@ function hasBiometricFields(body = {}) {
   return forbidden.some((k) => body[k] !== undefined && body[k] !== '');
 }
 
-async function storeEncryptedCustomerDoc({ customer, file, documentType, req, settings }) {
+async function storeEncryptedCustomerDoc({ customer, file, fileCheck, documentType, aadhaarMaskStatus = 'Not Applicable', req, settings, replaceExisting = false }) {
   const retentionDays = Number(settings?.idProofRetentionDays ?? 730);
   const retentionUntil = retentionDays > 0 ? new Date(Date.now() + retentionDays * 86400000) : null;
   const ext = path.extname(file.originalname) || '.bin';
   const objectKey = `cust-${customer._id}-${Date.now()}${ext}`;
   const stored = await putEncryptedObject(objectKey, file.buffer);
-  const docCode = await generateDocumentCode();
 
+  if (replaceExisting) {
+    const existingDocs = await CustomerDocument.find({ customerId: String(customer._id), isDeleted: { $ne: true } }).sort({ uploadDate: -1 });
+    if (existingDocs[0]) {
+      const targetDoc = existingDocs[0];
+      const oldProvider = targetDoc.storageProvider;
+      const oldRef = targetDoc.storageReference;
+      targetDoc.documentType = documentType;
+      targetDoc.aadhaarMaskStatus = aadhaarMaskStatus;
+      targetDoc.storageProvider = stored.storageProvider;
+      targetDoc.storageReference = stored.storageReference;
+      targetDoc.originalName = file.originalname;
+      targetDoc.fileFormat = fileCheck.fileFormat;
+      targetDoc.mimeType = fileCheck.normalizedMime;
+      targetDoc.sizeBytes = fileCheck.sizeBytes;
+      targetDoc.sha256Checksum = stored.checksum;
+      targetDoc.encrypted = true;
+      targetDoc.uploadDate = new Date();
+      targetDoc.uploadedBy = req.user.id;
+      targetDoc.uploadedByName = req.user.name;
+      targetDoc.verificationStatus = 'Pending';
+      targetDoc.retentionUntil = retentionUntil;
+      await targetDoc.save();
+      if (oldRef) await deleteEncryptedObject(oldProvider, oldRef);
+
+      customer.idDocumentPath = targetDoc.storageReference;
+      customer.idDocumentOriginalName = file.originalname;
+      customer.idDocumentMimeType = fileCheck.normalizedMime;
+      await customer.save();
+      return targetDoc;
+    }
+  }
+
+  const docCode = await generateDocumentCode();
   const docMeta = await CustomerDocument.create({
     documentCode: docCode,
     customerId: customer._id,
     documentType,
+    aadhaarMaskStatus,
     storageProvider: stored.storageProvider,
     storageReference: stored.storageReference,
     originalName: file.originalname,
-    mimeType: file.mimetype,
-    sizeBytes: file.size || file.buffer.length,
+    fileFormat: fileCheck.fileFormat,
+    mimeType: fileCheck.normalizedMime,
+    sizeBytes: fileCheck.sizeBytes,
     sha256Checksum: stored.checksum,
     encrypted: true,
     uploadDate: new Date(),
@@ -103,7 +142,7 @@ async function storeEncryptedCustomerDoc({ customer, file, documentType, req, se
 
   customer.idDocumentPath = docMeta.storageReference;
   customer.idDocumentOriginalName = file.originalname;
-  customer.idDocumentMimeType = file.mimetype;
+  customer.idDocumentMimeType = fileCheck.normalizedMime;
   await customer.save();
 
   return docMeta;
@@ -368,10 +407,22 @@ router.post('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), uploadMemory.
     const settings = await HotelSettings.findOne();
     const aadhaarAuth = Boolean(settings?.aadhaarLegalAuthorization);
 
-    if (String(body.idProofType).trim() === 'Aadhaar Card' && req.file && !aadhaarAuth) {
-      return res.status(400).json({
-        message: 'Aadhaar photocopy storage is disabled without legal authorization. Please use Masked Aadhaar (XXXX-XXXX-1234) without uploading an Aadhaar scan, or upload PAN/Passport/Driving Licence/Voter ID.',
-      });
+    const docTypeForUpload = String(body.idProofType).trim() === 'Other' ? 'Other Government ID' : String(body.idProofType).trim();
+    const aadhaarPolicy = validateAadhaarDocumentPolicy({
+      documentType: docTypeForUpload,
+      aadhaarMaskStatus: body.aadhaarMaskStatus,
+      aadhaarLegalAuthorization: aadhaarAuth,
+    });
+    if (req.file && !aadhaarPolicy.valid) {
+      return res.status(400).json({ message: aadhaarPolicy.message });
+    }
+
+    let fileCheck = null;
+    if (req.file) {
+      fileCheck = validateUploadedIdentityFile(req.file);
+      if (!fileCheck.valid) {
+        return res.status(400).json({ message: fileCheck.message });
+      }
     }
 
     const adminException = body.adminException === true || body.adminException === 'true';
@@ -420,7 +471,9 @@ router.post('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), uploadMemory.
       await storeEncryptedCustomerDoc({
         customer,
         file: req.file,
-        documentType: customer.idProofType === 'Other' ? 'Other Government ID' : customer.idProofType,
+        fileCheck,
+        documentType: docTypeForUpload,
+        aadhaarMaskStatus: aadhaarPolicy.aadhaarMaskStatus,
         req,
         settings,
       });
@@ -461,11 +514,23 @@ router.put('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), uploadMemor
 
     const nextType = body.idProofType !== undefined ? String(body.idProofType).trim() : customer.idProofType;
     const nextNumber = body.idProofNumber !== undefined ? String(body.idProofNumber).trim() : customer.idProofNumber;
+    const docTypeForUpload = nextType === 'Other' ? 'Other Government ID' : nextType;
 
-    if (nextType === 'Aadhaar Card' && req.file && !aadhaarAuth) {
-      return res.status(400).json({
-        message: 'Aadhaar photocopy storage is disabled without legal authorization.',
-      });
+    const aadhaarPolicy = validateAadhaarDocumentPolicy({
+      documentType: docTypeForUpload,
+      aadhaarMaskStatus: body.aadhaarMaskStatus,
+      aadhaarLegalAuthorization: aadhaarAuth,
+    });
+    if (req.file && !aadhaarPolicy.valid) {
+      return res.status(400).json({ message: aadhaarPolicy.message });
+    }
+
+    let fileCheck = null;
+    if (req.file) {
+      fileCheck = validateUploadedIdentityFile(req.file);
+      if (!fileCheck.valid) {
+        return res.status(400).json({ message: fileCheck.message });
+      }
     }
 
     const adminException = body.adminException === true || body.adminException === 'true';
@@ -513,12 +578,16 @@ router.put('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), uploadMemor
     await customer.save();
 
     if (req.file) {
+      const replaceExisting = body.replaceExistingDocument === true || body.replaceExistingDocument === 'true';
       await storeEncryptedCustomerDoc({
         customer,
         file: req.file,
-        documentType: customer.idProofType === 'Other' ? 'Other Government ID' : customer.idProofType,
+        fileCheck,
+        documentType: docTypeForUpload,
+        aadhaarMaskStatus: aadhaarPolicy.aadhaarMaskStatus,
         req,
         settings,
+        replaceExisting,
       });
     }
 

@@ -1,5 +1,7 @@
 const VALID_ID_TYPES = [
   'Aadhaar Card',
+  'Masked Aadhaar',
+  'Non-Masked Aadhaar',
   'PAN Card',
   'Passport',
   'Driving Licence',
@@ -7,6 +9,49 @@ const VALID_ID_TYPES = [
   'Other Government ID',
   'Other',
 ];
+
+const AADHAAR_ID_TYPES = new Set(['Aadhaar Card', 'Masked Aadhaar', 'Non-Masked Aadhaar']);
+
+function isAadhaarType(type) {
+  return AADHAAR_ID_TYPES.has(String(type || '').trim());
+}
+
+/**
+ * Resolves Aadhaar upload eligibility and masked/non-masked status without bypassing UIDAI rules.
+ * - Masked Aadhaar is always permitted.
+ * - Non-Masked Aadhaar is permitted only when Admin has enabled aadhaarLegalAuthorization.
+ */
+function validateAadhaarDocumentPolicy({
+  documentType,
+  aadhaarMaskStatus = '',
+  aadhaarLegalAuthorization = false,
+}) {
+  const type = String(documentType || '').trim();
+  if (!isAadhaarType(type)) {
+    return { valid: true, aadhaarMaskStatus: 'Not Applicable', normalizedDocType: type };
+  }
+
+  let resolvedMask = String(aadhaarMaskStatus || '').trim();
+  if (type === 'Masked Aadhaar') resolvedMask = 'Masked';
+  else if (type === 'Non-Masked Aadhaar') resolvedMask = 'Non-Masked';
+  else if (!['Masked', 'Non-Masked'].includes(resolvedMask)) {
+    resolvedMask = 'Masked';
+  }
+
+  if (resolvedMask === 'Non-Masked' && !aadhaarLegalAuthorization) {
+    return {
+      valid: false,
+      message:
+        'Non-Masked Aadhaar uploads require Admin Legal Authorization in Settings. Select Masked Aadhaar or upload another government ID.',
+    };
+  }
+
+  return {
+    valid: true,
+    aadhaarMaskStatus: resolvedMask,
+    normalizedDocType: type,
+  };
+}
 
 function validateAndNormalizeIdProof({
   idProofType,
@@ -41,7 +86,7 @@ function validateAndNormalizeIdProof({
     };
   }
 
-  if (type === 'Aadhaar Card') {
+  if (isAadhaarType(type)) {
     const compact = raw.replace(/[\s-]+/g, '').toUpperCase();
     const isMaskedAadhaar = /^[X*]{8}\d{4}$/.test(compact);
     const isFull12 = /^\d{12}$/.test(compact) && !/^(\d)\1{11}$/.test(compact);
@@ -53,8 +98,15 @@ function validateAndNormalizeIdProof({
       };
     }
 
-    // UIDAI compliance: without explicit legal authorization, never store full 12-digit Aadhaar — store Masked Aadhaar only
-    if (!aadhaarLegalAuthorization) {
+    if (type === 'Non-Masked Aadhaar' && !aadhaarLegalAuthorization) {
+      return {
+        valid: false,
+        message: 'Non-Masked Aadhaar requires Admin Legal Authorization in Settings. Use Masked Aadhaar instead.',
+      };
+    }
+
+    // UIDAI compliance: for Masked Aadhaar or when legal authorization is off, store Masked Aadhaar only
+    if (type === 'Masked Aadhaar' || !aadhaarLegalAuthorization) {
       const last4 = compact.slice(-4);
       return {
         valid: true,
@@ -135,5 +187,7 @@ function validateAndNormalizeIdProof({
 
 module.exports = {
   VALID_ID_TYPES,
+  isAadhaarType,
+  validateAadhaarDocumentPolicy,
   validateAndNormalizeIdProof,
 };

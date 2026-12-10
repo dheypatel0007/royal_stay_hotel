@@ -23,6 +23,13 @@ const PRIVATE_VAULT_DIR = path.join(__dirname, '../private_vault');
 const PRIMARY_BACKUP_DIR = path.join(__dirname, '../private_backups');
 const SECONDARY_BACKUP_DIR = path.join(__dirname, '../private_backups_secondary');
 
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+const makePng = (label) => Buffer.concat([PNG_MAGIC, Buffer.from(label)]);
+const makeJpg = (label) => Buffer.concat([JPEG_MAGIC, Buffer.from(label)]);
+const makePdf = (label) => Buffer.from(`%PDF-1.4\n% ${label}\n%%EOF`);
+const MEERA_PNG_BYTES = makePng('MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD');
+
 let server;
 let baseUrl;
 let adminToken;
@@ -116,14 +123,30 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       assert.equal(r.status, 400, `Aadhaar "${bad}" should fail`);
     }
 
-    // Aadhaar photocopy upload without legal authorization -> 400
-    const aadhaarFd = new FormData();
-    Object.entries(baseCust).forEach(([k, v]) => aadhaarFd.append(k, v));
-    aadhaarFd.append('idProofType', 'Aadhaar Card');
-    aadhaarFd.append('idProofNumber', 'XXXX-XXXX-0123');
-    aadhaarFd.append('idDocument', new Blob([Buffer.from('aadhaar-scan')], { type: 'image/png' }), 'aadhaar.png');
-    const aadhaarScanBlock = await req('/api/customers', { method: 'POST', token: receptionToken, body: aadhaarFd });
-    assert.equal(aadhaarScanBlock.status, 400);
+    // Spoofed/invalid file bytes pretending to be PNG -> 400
+    const spoofedFd = new FormData();
+    Object.entries(baseCust).forEach(([k, v]) => spoofedFd.append(k, v));
+    spoofedFd.append('idProofType', 'PAN Card');
+    spoofedFd.append('idProofNumber', 'ABCDE1234F');
+    spoofedFd.append('idDocument', new Blob([Buffer.from('not-a-real-png')], { type: 'image/png' }), 'fake.png');
+    assert.equal((await req('/api/customers', { method: 'POST', token: receptionToken, body: spoofedFd })).status, 400);
+
+    // Non-Masked Aadhaar upload without legal authorization -> 400
+    const nonMaskedBlockedFd = new FormData();
+    Object.entries(baseCust).forEach(([k, v]) => nonMaskedBlockedFd.append(k, v));
+    nonMaskedBlockedFd.append('idProofType', 'Non-Masked Aadhaar');
+    nonMaskedBlockedFd.append('idProofNumber', '234567890123');
+    nonMaskedBlockedFd.append('idDocument', new Blob([makePng('AADHAAR-NON-MASKED')], { type: 'image/png' }), 'aadhaar.png');
+    assert.equal((await req('/api/customers', { method: 'POST', token: receptionToken, body: nonMaskedBlockedFd })).status, 400);
+
+    // Masked Aadhaar upload (Aadhaar Card / Masked Aadhaar with valid PNG) -> 201!
+    const maskedAadhaarFd = new FormData();
+    Object.entries(baseCust).forEach(([k, v]) => maskedAadhaarFd.append(k, v));
+    maskedAadhaarFd.append('idProofType', 'Masked Aadhaar');
+    maskedAadhaarFd.append('idProofNumber', 'XXXX-XXXX-0123');
+    maskedAadhaarFd.append('idDocument', new Blob([makePng('MASKED-AADHAAR-SCAN')], { type: 'image/png' }), 'masked-aadhaar.png');
+    const maskedAadhaarOk = await req('/api/customers', { method: 'POST', token: receptionToken, body: maskedAadhaarFd });
+    assert.equal(maskedAadhaarOk.status, 201);
 
     // Valid Masked Aadhaar / 12-digit -> 201, generates customerCode CUST-..., and stores Masked Aadhaar (never raw unmasked)
     const okAadhaar = await req('/api/customers', {
@@ -197,7 +220,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     const room102 = roomsRes.data.find((r) => r.roomNumber === '102');
 
     // Upload permitted ID proof (PAN Card PNG) via FormData -> stored encrypted in private_vault
-    const plainBytes = Buffer.from('MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD');
+    const plainBytes = MEERA_PNG_BYTES;
     const fd = new FormData();
     fd.append('fullName', 'Meera Nair');
     fd.append('mobile', '9811223344');
@@ -402,7 +425,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
 
     const streamRes = await req(signedRes.data.url);
     assert.equal(streamRes.status, 200);
-    assert.equal(streamRes.data.toString(), 'MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD');
+    assert.equal(streamRes.data.toString(), MEERA_PNG_BYTES.toString());
 
     // Invalid signature rejected (401)
     const badStream = await req(`/api/documents/${vaultDoc._id}/stream?sig=tampered.sig`);
@@ -421,7 +444,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     tmpFd.append('customerId', vaultDoc.customerId);
     tmpFd.append('documentType', 'Passport');
     tmpFd.append('consentObtained', 'true');
-    tmpFd.append('document', new Blob([Buffer.from('TEMP-PASSPORT-DELETE-TEST')], { type: 'application/pdf' }), 'temp.pdf');
+    tmpFd.append('document', new Blob([makePdf('TEMP-PASSPORT-DELETE-TEST')], { type: 'application/pdf' }), 'temp.pdf');
     const upRes = await req('/api/documents', { method: 'POST', token: receptionToken, body: tmpFd });
     assert.equal(upRes.status, 201);
     const tmpDocId = upRes.data._id;
@@ -529,7 +552,7 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     });
     const streamAfter = await req(signedAfter.data.url);
     assert.equal(streamAfter.status, 200);
-    assert.equal(streamAfter.data.toString(), 'MEERA-NAIR-PAN-SCAN-SECRET-PAYLOAD');
+    assert.equal(streamAfter.data.toString(), MEERA_PNG_BYTES.toString());
 
     // Receptionist cannot access /api/backups (403)
     const recBackupList = await req('/api/backups', { token: receptionToken });
@@ -883,5 +906,138 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
     const roomsAfterRestart = await req('/api/rooms', { token: adminToken });
     assert.equal(roomsAfterRestart.data.find((r) => r.roomNumber === '101').pricePerNight, 1600);
     assert.equal(roomsAfterRestart.data.find((r) => r.roomNumber === '103').pricePerNight, 2400);
+  });
+
+  it('10. Verifies upgraded Identity Document Upload System (Masked/Non-Masked Aadhaar, all ID types, JPG/JPEG/PNG/PDF, magic-byte validation, replacement & access restrictions)', async () => {
+    const custList = await req('/api/customers?q=Vikram', { token: adminToken });
+    const custId = custList.data[0]._id;
+
+    // 1. Upload Masked Aadhaar (PNG), PAN Card (JPG), Passport (JPEG), Driving Licence (PDF), Voter ID (PNG), Other Govt ID (PDF)
+    const uploadCases = [
+      { docType: 'Masked Aadhaar', mask: 'Masked', file: makePng('MASKED-AADHAAR-VAULT'), mime: 'image/png', name: 'aadhaar-masked.png', expectedFmt: 'PNG' },
+      { docType: 'Aadhaar Card', mask: 'Masked', file: makeJpg('AADHAAR-CARD-MASKED'), mime: 'image/jpeg', name: 'aadhaar-card.jpg', expectedFmt: 'JPG' },
+      { docType: 'PAN Card', mask: 'Not Applicable', file: makeJpg('PAN-VAULT-JPG'), mime: 'image/jpeg', name: 'pan-card.jpg', expectedFmt: 'JPG' },
+      { docType: 'Passport', mask: 'Not Applicable', file: makeJpg('PASSPORT-VAULT-JPEG'), mime: 'image/jpeg', name: 'passport.jpeg', expectedFmt: 'JPEG' },
+      { docType: 'Driving Licence', mask: 'Not Applicable', file: makePdf('DL-VAULT-PDF'), mime: 'application/pdf', name: 'dl.pdf', expectedFmt: 'PDF' },
+      { docType: 'Voter ID', mask: 'Not Applicable', file: makePng('VOTER-ID-PNG'), mime: 'image/png', name: 'voter.png', expectedFmt: 'PNG' },
+      { docType: 'Other Government ID', mask: 'Not Applicable', file: makePdf('OTHER-GOV-ID-PDF'), mime: 'application/pdf', name: 'govid.pdf', expectedFmt: 'PDF' },
+    ];
+
+    let firstUploadedDocId = '';
+    for (const c of uploadCases) {
+      const fd = new FormData();
+      fd.append('customerId', custId);
+      fd.append('documentType', c.docType);
+      fd.append('aadhaarMaskStatus', c.mask);
+      fd.append('consentObtained', 'true');
+      fd.append('document', new Blob([c.file], { type: c.mime }), c.name);
+      const res = await req('/api/documents', { method: 'POST', token: receptionToken, body: fd });
+      assert.equal(res.status, 201, `Upload ${c.docType} (${c.name}) should succeed`);
+      assert.equal(res.data.fileFormat, c.expectedFmt);
+      assert.equal(res.data.aadhaarMaskStatus, c.mask);
+      assert.equal(res.data.encrypted, true);
+      if (!firstUploadedDocId) firstUploadedDocId = res.data._id;
+
+      // Verify encrypted file on disk contains no plaintext and signed URL streams exact bytes
+      const encPath = path.join(PRIVATE_VAULT_DIR, path.basename(res.data.storageReference));
+      assert.ok(fs.existsSync(encPath));
+      const signed = await req(`/api/documents/${res.data._id}/signed-url`, {
+        method: 'POST',
+        token: adminToken,
+        body: { download: false },
+      });
+      assert.equal(signed.status, 200);
+      const streamed = await req(signed.data.url);
+      assert.equal(streamed.status, 200);
+      assert.equal(streamed.data.toString(), c.file.toString());
+    }
+
+    // 2. Non-Masked Aadhaar rejected when aadhaarLegalAuthorization is false -> 400
+    const nonMaskedDeny = new FormData();
+    nonMaskedDeny.append('customerId', custId);
+    nonMaskedDeny.append('documentType', 'Non-Masked Aadhaar');
+    nonMaskedDeny.append('consentObtained', 'true');
+    nonMaskedDeny.append('document', new Blob([makePdf('NON-MASKED-AADHAAR')], { type: 'application/pdf' }), 'full-aadhaar.pdf');
+    assert.equal((await req('/api/documents', { method: 'POST', token: adminToken, body: nonMaskedDeny })).status, 400);
+
+    // Enable aadhaarLegalAuthorization -> Non-Masked Aadhaar upload succeeds (201) -> restore setting to false
+    await req('/api/settings', {
+      method: 'PUT',
+      token: adminToken,
+      body: { aadhaarLegalAuthorization: true, aadhaarAuthorizationNote: 'Statutory KYC test authorization' },
+    });
+    const nonMaskedAllow = new FormData();
+    nonMaskedAllow.append('customerId', custId);
+    nonMaskedAllow.append('documentType', 'Non-Masked Aadhaar');
+    nonMaskedAllow.append('consentObtained', 'true');
+    nonMaskedAllow.append('document', new Blob([makePdf('NON-MASKED-AADHAAR-AUTHORIZED')], { type: 'application/pdf' }), 'full-aadhaar-auth.pdf');
+    const nonMaskedOk = await req('/api/documents', { method: 'POST', token: adminToken, body: nonMaskedAllow });
+    assert.equal(nonMaskedOk.status, 201);
+    assert.equal(nonMaskedOk.data.aadhaarMaskStatus, 'Non-Masked');
+
+    await req('/api/settings', {
+      method: 'PUT',
+      token: adminToken,
+      body: { aadhaarLegalAuthorization: false, aadhaarAuthorizationNote: '' },
+    });
+
+    // 3. Invalid file rejection: unsupported .txt MIME, spoofed PNG bytes, PDF disguised as image
+    const txtFd = new FormData();
+    txtFd.append('customerId', custId);
+    txtFd.append('documentType', 'PAN Card');
+    txtFd.append('consentObtained', 'true');
+    txtFd.append('document', new Blob([Buffer.from('plain text')], { type: 'text/plain' }), 'notes.txt');
+    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: txtFd })).status, 400);
+
+    const fakePdfFd = new FormData();
+    fakePdfFd.append('customerId', custId);
+    fakePdfFd.append('documentType', 'Passport');
+    fakePdfFd.append('consentObtained', 'true');
+    fakePdfFd.append('document', new Blob([Buffer.from('NOT-A-PDF-HEADER')], { type: 'application/pdf' }), 'bad.pdf');
+    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: fakePdfFd })).status, 400);
+
+    const mimeMismatchFd = new FormData();
+    mimeMismatchFd.append('customerId', custId);
+    mimeMismatchFd.append('documentType', 'Passport');
+    mimeMismatchFd.append('consentObtained', 'true');
+    mimeMismatchFd.append('document', new Blob([makePdf('PDF-IN-PNG')], { type: 'image/png' }), 'sneaky.png');
+    assert.equal((await req('/api/documents', { method: 'POST', token: receptionToken, body: mimeMismatchFd })).status, 400);
+
+    // 4. Replace an uploaded document -> updates metadata, removes old encrypted blob, streams new decrypted bytes
+    const oldMeta = await CustomerDocument.findById(firstUploadedDocId);
+    const oldEncPath = path.join(PRIVATE_VAULT_DIR, path.basename(oldMeta.storageReference));
+    assert.ok(fs.existsSync(oldEncPath));
+
+    const replacementPdf = makePdf('REPLACED-AADHAAR-MASKED-PDF');
+    const repFd = new FormData();
+    repFd.append('documentType', 'Masked Aadhaar');
+    repFd.append('aadhaarMaskStatus', 'Masked');
+    repFd.append('document', new Blob([replacementPdf], { type: 'application/pdf' }), 'replaced-aadhaar.pdf');
+    const repRes = await req(`/api/documents/${firstUploadedDocId}/replace`, { method: 'PUT', token: receptionToken, body: repFd });
+    assert.equal(repRes.status, 200);
+    assert.equal(repRes.data.originalName, 'replaced-aadhaar.pdf');
+    assert.equal(repRes.data.fileFormat, 'PDF');
+    assert.equal(fs.existsSync(oldEncPath), false, 'Previous encrypted blob should be removed after replacement');
+
+    const signedReplaced = await req(`/api/documents/${firstUploadedDocId}/signed-url`, {
+      method: 'POST',
+      token: adminToken,
+      body: { download: false },
+    });
+    const streamedReplaced = await req(signedReplaced.data.url);
+    assert.equal(streamedReplaced.status, 200);
+    assert.equal(streamedReplaced.data.toString(), replacementPdf.toString());
+
+    // 5. Unauthorized access blocked (Accountant & Housekeeping always 403; Receptionist 403 if Admin restricts roles to ['ADMIN'])
+    assert.equal((await req('/api/documents', { token: accountantToken })).status, 403);
+    assert.equal((await req('/api/documents', { token: housekeepingToken })).status, 403);
+
+    await req('/api/settings', { method: 'PUT', token: adminToken, body: { idProofAuthorizedRoles: ['ADMIN'] } });
+    assert.equal((await req('/api/documents', { token: receptionToken })).status, 403);
+    assert.equal(
+      (await req(`/api/documents/${firstUploadedDocId}/signed-url`, { method: 'POST', token: receptionToken, body: {} })).status,
+      403
+    );
+    await req('/api/settings', { method: 'PUT', token: adminToken, body: { idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'] } });
   });
 });

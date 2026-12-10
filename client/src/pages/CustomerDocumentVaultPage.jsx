@@ -10,8 +10,10 @@ import {
   ShieldCheck,
   X,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
-import { apiFetch, formatDate, formatDateTime, formatMoney, resolveApiUrl } from '../lib/api';
+import { apiFetch, apiUploadWithProgress, formatDate, formatDateTime, formatMoney, resolveApiUrl } from '../lib/api';
+import { ID_PROOF_OPTIONS, isAadhaarOption, validateDocumentFileClient } from '../lib/idProofValidator';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 import { PaginationBar, SortHeader, useTableState } from '../components/Pagination';
@@ -27,7 +29,7 @@ const DATE_RANGES = [
   { key: 'custom', label: 'Custom Date Range' },
 ];
 
-const PERMITTED_DOC_TYPES = ['PAN Card', 'Passport', 'Driving Licence', 'Voter ID', 'Other Government ID'];
+const VAULT_DOC_TYPES = ID_PROOF_OPTIONS;
 
 export default function CustomerDocumentVaultPage() {
   const { user, settings, showToast } = useAuth();
@@ -43,14 +45,19 @@ export default function CustomerDocumentVaultPage() {
   const [aadhaarAuth, setAadhaarAuth] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Upload Modal
+  // Upload / Replace Modal
   const [showUpload, setShowUpload] = useState(false);
+  const [replacingDoc, setReplacingDoc] = useState(null);
   const [upCustId, setUpCustId] = useState('');
-  const [upDocType, setUpDocType] = useState('PAN Card');
+  const [upDocType, setUpDocType] = useState('Masked Aadhaar');
+  const [upAadhaarMask, setUpAadhaarMask] = useState('Masked');
   const [upFile, setUpFile] = useState(null);
-  const [upConsent, setUpConsent] = useState(false);
+  const [upConsent, setUpConsent] = useState(true);
   const [upPurpose, setUpPurpose] = useState('Guest Identity Verification & Statutory Hotel Register');
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [modalError, setModalError] = useState('');
+  const [modalSuccess, setModalSuccess] = useState('');
 
   // Document & Customer Full Viewer Modal
   const [viewer, setViewer] = useState(null); // { doc, customerDetail, signedUrl }
@@ -87,32 +94,116 @@ export default function CustomerDocumentVaultPage() {
 
   const table = useTableState(documents, 'uploadDate', 'desc', 10);
 
-  async function handleUpload(e) {
-    e.preventDefault();
-    if (!upCustId || !upFile) {
-      showToast('Select a customer and choose a JPG, PNG, or PDF file.', 'error');
+  function openUploadModal() {
+    setReplacingDoc(null);
+    setUpDocType('Masked Aadhaar');
+    setUpAadhaarMask('Masked');
+    setUpFile(null);
+    setUpConsent(true);
+    setUploadProgress(0);
+    setModalError('');
+    setModalSuccess('');
+    setShowUpload(true);
+  }
+
+  function openReplaceModal(doc) {
+    setReplacingDoc(doc);
+    setUpCustId(doc.customerId);
+    setUpDocType(doc.documentType || 'Masked Aadhaar');
+    setUpAadhaarMask(
+      doc.documentType === 'Non-Masked Aadhaar' || doc.aadhaarMaskStatus === 'Non-Masked'
+        ? 'Non-Masked'
+        : 'Masked'
+    );
+    setUpFile(null);
+    setUpConsent(true);
+    setUploadProgress(0);
+    setModalError('');
+    setModalSuccess('');
+    setShowUpload(true);
+  }
+
+  function handleSelectVaultFile(file) {
+    setModalError('');
+    setModalSuccess('');
+    if (!file) {
+      setUpFile(null);
       return;
     }
-    if (!upConsent) {
-      showToast('You must confirm guest consent before storing an identity document.', 'error');
+    const check = validateDocumentFileClient(file);
+    if (!check.valid) {
+      setUpFile(null);
+      setModalError(check.message);
+      return;
+    }
+    setUpFile(file);
+  }
+
+  async function handleUpload(e) {
+    e.preventDefault();
+    setModalError('');
+    setModalSuccess('');
+    if ((!replacingDoc && !upCustId) || !upFile) {
+      setModalError('Please select a customer and a valid JPG, JPEG, PNG, or PDF file.');
+      return;
+    }
+    const fileCheck = validateDocumentFileClient(upFile);
+    if (!fileCheck.valid) {
+      setModalError(fileCheck.message);
+      return;
+    }
+    const effectiveMask = !isAadhaarOption(upDocType)
+      ? 'Not Applicable'
+      : upDocType === 'Masked Aadhaar'
+      ? 'Masked'
+      : upDocType === 'Non-Masked Aadhaar'
+      ? 'Non-Masked'
+      : upAadhaarMask;
+    if (effectiveMask === 'Non-Masked' && !aadhaarAuth) {
+      setModalError('Non-Masked Aadhaar uploads require Admin Legal Authorization in Settings. Select Masked Aadhaar instead.');
+      return;
+    }
+    if (!replacingDoc && !upConsent) {
+      setModalError('Please confirm guest consent before storing an identity document.');
       return;
     }
     setUploading(true);
+    setUploadProgress(0);
     try {
       const fd = new FormData();
-      fd.append('customerId', upCustId);
+      if (!replacingDoc) {
+        fd.append('customerId', upCustId);
+        fd.append('consentObtained', 'true');
+        fd.append('consentPurpose', upPurpose);
+      }
       fd.append('documentType', upDocType);
-      fd.append('consentObtained', 'true');
-      fd.append('consentPurpose', upPurpose);
+      fd.append('aadhaarMaskStatus', effectiveMask);
       fd.append('document', upFile);
 
-      await apiFetch('/api/documents', { method: 'POST', body: fd });
-      showToast('Document encrypted (AES-256-GCM) and saved to Private Vault.');
+      if (replacingDoc) {
+        await apiUploadWithProgress(`/api/documents/${replacingDoc._id}/replace`, fd, {
+          method: 'PUT',
+          onProgress: (pct) => setUploadProgress(pct),
+        });
+        const msg = `Replaced ${replacingDoc.documentCode} with ${upFile.name} (AES-256 encrypted).`;
+        setModalSuccess(msg);
+        showToast(msg);
+        if (viewer && viewer.doc._id === replacingDoc._id) setViewer(null);
+      } else {
+        await apiUploadWithProgress('/api/documents', fd, {
+          method: 'POST',
+          onProgress: (pct) => setUploadProgress(pct),
+        });
+        const msg = `Document ${upFile.name} encrypted (AES-256-GCM) and saved to Private Vault.`;
+        setModalSuccess(msg);
+        showToast(msg);
+      }
       setShowUpload(false);
+      setReplacingDoc(null);
       setUpFile(null);
-      setUpConsent(false);
       loadVault();
     } catch (err) {
+      setModalError(err.message);
       showToast(err.message, 'error');
     } finally {
       setUploading(false);
@@ -209,8 +300,8 @@ export default function CustomerDocumentVaultPage() {
               <ShieldCheck className="w-4 h-4 text-emerald-700" /> Run Retention Check
             </button>
           )}
-          <button onClick={() => setShowUpload(true)} className="btn-gold h-9 px-3.5 text-xs">
-            <Upload className="w-4 h-4" /> Upload Permitted Document
+          <button onClick={openUploadModal} className="btn-gold h-9 px-3.5 text-xs">
+            <Upload className="w-4 h-4" /> Upload Identity Document
           </button>
         </div>
       </div>
@@ -218,7 +309,10 @@ export default function CustomerDocumentVaultPage() {
       {/* Compliance Notice */}
       <div className="p-3 rounded-xl bg-royal-50 border border-royal-100 text-xs text-royal-900 flex flex-wrap items-center justify-between gap-2">
         <span>
-          <b>UIDAI & Privacy Compliance:</b> {aadhaarAuth ? 'Admin legal authorization active for Aadhaar scans.' : 'Aadhaar photocopy uploads & full Aadhaar storage are disabled. Use Masked Aadhaar (XXXX-XXXX-1234) or upload PAN, Passport, Driving Licence, or Voter ID.'}
+          <b>UIDAI &amp; Privacy Compliance:</b> Masked Aadhaar, PAN, Passport, Driving Licence, Voter ID &amp; Other Govt IDs supported (JPG, JPEG, PNG, PDF).{' '}
+          {aadhaarAuth
+            ? 'Admin legal authorization is active for Non-Masked Aadhaar.'
+            : 'Non-Masked Aadhaar requires Admin Legal Authorization in Settings.'}
         </span>
         <span className="font-semibold text-emerald-700">Encryption at Rest: AES-256-GCM Active</span>
       </div>
@@ -255,7 +349,7 @@ export default function CustomerDocumentVaultPage() {
             <label className="label-text">Document Type</label>
             <select className="input-field" value={docTypeFilter} onChange={(e) => setDocTypeFilter(e.target.value)}>
               <option value="">All Document Types</option>
-              {[...PERMITTED_DOC_TYPES, 'Aadhaar Card'].map((t) => (
+              {VAULT_DOC_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -326,11 +420,24 @@ export default function CustomerDocumentVaultPage() {
                       <div className="font-bold text-slate-900">{d.customerName}</div>
                       <div className="text-[11px] text-slate-500">{d.mobile} &bull; {d.customerCode}</div>
                     </td>
-                    <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{d.documentType}</td>
+                    <td className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                      <div>{d.documentType}</div>
+                      {d.aadhaarMaskStatus && d.aadhaarMaskStatus !== 'Not Applicable' && (
+                        <span
+                          className={`inline-block mt-0.5 text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                            d.aadhaarMaskStatus === 'Masked'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {d.aadhaarMaskStatus}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <div className="truncate max-w-[160px]">{d.originalName}</div>
                       <div className="text-[10px] text-emerald-700 font-semibold">
-                        AES-256 &bull; {Math.max(1, Math.round((d.sizeBytes || 0) / 1024))} KB
+                        {d.fileFormat || 'FILE'} &bull; AES-256 &bull; {Math.max(1, Math.round((d.sizeBytes || 0) / 1024))} KB
                       </div>
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{formatDateTime(d.uploadDate)}</td>
@@ -352,6 +459,9 @@ export default function CustomerDocumentVaultPage() {
                     <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
                       <button onClick={() => handleOpenViewer(d)} className="btn-primary h-7 px-2.5 text-[11px]">
                         <Eye className="w-3 h-3" /> View
+                      </button>
+                      <button onClick={() => openReplaceModal(d)} className="btn-secondary h-7 px-2 text-[11px]" title="Replace Uploaded Document">
+                        <RefreshCw className="w-3 h-3" /> Replace
                       </button>
                       <button onClick={() => handleDownload(d)} className="btn-secondary h-7 px-2 text-[11px]" title="Temporary Download">
                         <Download className="w-3 h-3" />
@@ -378,59 +488,150 @@ export default function CustomerDocumentVaultPage() {
         />
       </div>
 
-      {/* Upload Permitted Document Modal */}
+      {/* Upload / Replace Identity Document Modal */}
       {showUpload && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 bg-royal-800 text-white">
-              <h2 className="font-bold">Upload Permitted Document to Encrypted Vault</h2>
+              <h2 className="font-bold">
+                {replacingDoc
+                  ? `Replace Document (${replacingDoc.documentCode} — ${replacingDoc.customerName})`
+                  : 'Upload Identity Document to Encrypted Vault'}
+              </h2>
               <button onClick={() => setShowUpload(false)}><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleUpload} className="p-5 space-y-4">
+              {modalError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                  {modalError}
+                </div>
+              )}
+              {modalSuccess && (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                  {modalSuccess}
+                </div>
+              )}
+
+              {!replacingDoc && (
+                <div>
+                  <label className="label-text">Select Customer *</label>
+                  <select className="input-field" required value={upCustId} onChange={(e) => setUpCustId(e.target.value)}>
+                    {customers.length === 0 && <option value="">No registered customers yet</option>}
+                    {customers.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.fullName} ({c.mobile}) — {c.customerCode || ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="label-text">Select Customer *</label>
-                <select className="input-field" required value={upCustId} onChange={(e) => setUpCustId(e.target.value)}>
-                  {customers.length === 0 && <option value="">No registered customers yet</option>}
-                  {customers.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.fullName} ({c.mobile}) — {c.customerCode || ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="label-text">Permitted Document Type *</label>
-                <select className="input-field" value={upDocType} onChange={(e) => setUpDocType(e.target.value)}>
-                  {uploadOptions.map((t) => (
+                <label className="label-text">Identity Document Type *</label>
+                <select
+                  className="input-field"
+                  value={upDocType}
+                  onChange={(e) => {
+                    const t = e.target.value;
+                    setUpDocType(t);
+                    setModalError('');
+                    if (t === 'Masked Aadhaar') setUpAadhaarMask('Masked');
+                    else if (t === 'Non-Masked Aadhaar') setUpAadhaarMask('Non-Masked');
+                  }}
+                >
+                  {VAULT_DOC_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
                   ))}
                 </select>
               </div>
+
+              {upDocType === 'Aadhaar Card' && (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                  <div className="font-bold text-royal-800">Aadhaar Version</div>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                      <input
+                        type="radio"
+                        name="vaultAadhaarMask"
+                        checked={upAadhaarMask === 'Masked'}
+                        onChange={() => {
+                          setUpAadhaarMask('Masked');
+                          setModalError('');
+                        }}
+                      />
+                      Masked Aadhaar (Recommended)
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+                      <input
+                        type="radio"
+                        name="vaultAadhaarMask"
+                        checked={upAadhaarMask === 'Non-Masked'}
+                        onChange={() => {
+                          setUpAadhaarMask('Non-Masked');
+                          setModalError('');
+                        }}
+                      />
+                      Non-Masked Aadhaar {aadhaarAuth ? '(Authorized)' : '(Requires Legal Auth)'}
+                    </label>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="label-text">Document File (JPG, JPEG, PNG, PDF — Max 10 MB) *</label>
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-                  required
-                  className="input-field pt-1.5 text-xs"
-                  onChange={(e) => setUpFile(e.target.files?.[0] || null)}
-                />
+                <label className="flex items-center gap-2.5 input-field cursor-pointer hover:bg-slate-50">
+                  <Upload className="w-4 h-4 text-royal-700 shrink-0" />
+                  <span className="truncate text-xs text-slate-700 font-medium">
+                    {upFile
+                      ? `${upFile.name} (${Math.max(1, Math.round(upFile.size / 1024))} KB)`
+                      : replacingDoc
+                      ? `Current: ${replacingDoc.originalName} — click to pick replacement`
+                      : 'Choose JPG, JPEG, PNG, or PDF file'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                    className="hidden"
+                    onChange={(e) => handleSelectVaultFile(e.target.files?.[0] || null)}
+                  />
+                </label>
               </div>
-              <div>
-                <label className="label-text">Collection Purpose</label>
-                <input className="input-field" value={upPurpose} onChange={(e) => setUpPurpose(e.target.value)} />
-              </div>
-              <label className="flex items-start gap-2 text-xs text-slate-700 font-medium cursor-pointer bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <input type="checkbox" checked={upConsent} onChange={(e) => setUpConsent(e.target.checked)} className="mt-0.5" />
-                <span>I confirm the guest has consented to storing this permitted identity document for check-in verification and statutory records.</span>
-              </label>
+
+              {uploading && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs font-semibold text-royal-800">
+                    <span>Encrypting &amp; uploading {upFile?.name}...</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-royal-800 transition-all" style={{ width: `${uploadProgress}%` }} />
+                  </div>
+                </div>
+              )}
+
+              {!replacingDoc && (
+                <>
+                  <div>
+                    <label className="label-text">Collection Purpose</label>
+                    <input className="input-field" value={upPurpose} onChange={(e) => setUpPurpose(e.target.value)} />
+                  </div>
+                  <label className="flex items-start gap-2 text-xs text-slate-700 font-medium cursor-pointer bg-slate-50 p-3 rounded-lg border border-slate-200">
+                    <input type="checkbox" checked={upConsent} onChange={(e) => setUpConsent(e.target.checked)} className="mt-0.5" />
+                    <span>I confirm the guest has consented to storing this identity document for check-in verification and statutory records.</span>
+                  </label>
+                </>
+              )}
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button type="button" onClick={() => setShowUpload(false)} className="btn-secondary">Cancel</button>
-                <button type="submit" disabled={uploading || !upCustId} className="btn-primary">
-                  {uploading ? 'Encrypting & Uploading...' : 'Encrypt & Save to Vault'}
+                <button type="submit" disabled={uploading || (!replacingDoc && !upCustId) || !upFile} className="btn-primary">
+                  {uploading
+                    ? `Uploading (${uploadProgress}%)...`
+                    : replacingDoc
+                    ? 'Encrypt & Replace Document'
+                    : 'Encrypt & Save to Vault'}
                 </button>
               </div>
             </form>
@@ -476,9 +677,14 @@ export default function CustomerDocumentVaultPage() {
                       <XCircle className="w-3.5 h-3.5" /> Reject
                     </button>
                   </div>
-                  <button onClick={() => handleDownload(viewer.doc)} className="btn-secondary h-8 px-3 text-xs">
-                    <FileText className="w-3.5 h-3.5" /> Download Copy
-                  </button>
+                  <div className="flex gap-2">
+                    <button onClick={() => openReplaceModal(viewer.doc)} className="btn-secondary h-8 px-3 text-xs">
+                      <RefreshCw className="w-3.5 h-3.5" /> Replace
+                    </button>
+                    <button onClick={() => handleDownload(viewer.doc)} className="btn-secondary h-8 px-3 text-xs">
+                      <FileText className="w-3.5 h-3.5" /> Download Copy
+                    </button>
+                  </div>
                 </div>
               </div>
 

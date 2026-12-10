@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { X, Upload, UserPlus, BedDouble, ShieldAlert } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, apiUploadWithProgress } from '../lib/api';
 import { todayIST, addDaysIST, nowTimeIST, validateScheduleClientIST } from '../lib/istTime';
-import { ID_PROOF_OPTIONS, validateIdProofClient, getIdPlaceholder } from '../lib/idProofValidator';
+import {
+  ID_PROOF_OPTIONS,
+  isAadhaarOption,
+  validateDocumentFileClient,
+  validateIdProofClient,
+  getIdPlaceholder,
+} from '../lib/idProofValidator';
 import { useAuth } from '../context/AuthContext';
 import { FormField, validateMobileNumber, validateEmailAddress } from './FormField';
 
@@ -50,6 +56,11 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
   });
 
   const [idFile, setIdFile] = useState(null);
+  const [aadhaarMaskStatus, setAadhaarMaskStatus] = useState(
+    initialData?.idProofType === 'Non-Masked Aadhaar' ? 'Non-Masked' : 'Masked'
+  );
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadSuccess, setUploadSuccess] = useState('');
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
@@ -107,8 +118,22 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
     if (!idCheck.valid) {
       errs.idProofNumber = idCheck.message;
     }
-    if (form.idProofType === 'Aadhaar Card' && idFile && !settings?.aadhaarLegalAuthorization) {
-      errs.idDocument = 'Aadhaar photocopy upload is disabled without legal authorization. Use Masked Aadhaar or upload PAN/Passport/DL/Voter ID.';
+    if (idFile) {
+      const fileCheck = validateDocumentFileClient(idFile);
+      if (!fileCheck.valid) {
+        errs.idDocument = fileCheck.message;
+      } else if (isAadhaarOption(form.idProofType)) {
+        const effectiveMask =
+          form.idProofType === 'Masked Aadhaar'
+            ? 'Masked'
+            : form.idProofType === 'Non-Masked Aadhaar'
+            ? 'Non-Masked'
+            : aadhaarMaskStatus;
+        if (effectiveMask === 'Non-Masked' && !settings?.aadhaarLegalAuthorization) {
+          errs.idDocument =
+            'Non-Masked Aadhaar uploads require Admin Legal Authorization in Settings. Select Masked Aadhaar or another government ID.';
+        }
+      }
     }
     if (!consentObtained) {
       errs.consent = 'Please confirm guest consent for identity record storage.';
@@ -138,11 +163,21 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
     if (!ok) return;
 
     setSaving(true);
+    setUploadProgress(0);
+    setUploadSuccess('');
     try {
       const fd = new FormData();
+      const effectiveMask = !isAadhaarOption(form.idProofType)
+        ? 'Not Applicable'
+        : form.idProofType === 'Masked Aadhaar'
+        ? 'Masked'
+        : form.idProofType === 'Non-Masked Aadhaar'
+        ? 'Non-Masked'
+        : aadhaarMaskStatus;
       const payload = {
         ...form,
         idProofNumber: normalizedId || form.idProofNumber.trim(),
+        aadhaarMaskStatus: effectiveMask,
         consentObtained: 'true',
         consentPurpose,
       };
@@ -151,12 +186,22 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
         fd.append('adminException', 'true');
         fd.append('exceptionReason', exceptionReason.trim());
       }
-      if (idFile) fd.append('idDocument', idFile);
+      if (idFile) {
+        fd.append('idDocument', idFile);
+        if (isEdit && initialData?.idDocumentOriginalName) {
+          fd.append('replaceExistingDocument', 'true');
+        }
+      }
 
-      const saved = await apiFetch(isEdit ? `/api/customers/${initialData._id}` : '/api/customers', {
-        method: isEdit ? 'PUT' : 'POST',
-        body: fd,
-      });
+      const endpoint = isEdit ? `/api/customers/${initialData._id}` : '/api/customers';
+      const method = isEdit ? 'PUT' : 'POST';
+      const saved = idFile
+        ? await apiUploadWithProgress(endpoint, fd, {
+            method,
+            onProgress: (pct) => setUploadProgress(pct),
+          })
+        : await apiFetch(endpoint, { method, body: fd });
+      if (idFile) setUploadSuccess(`Uploaded ${idFile.name} to AES-256 encrypted vault.`);
 
       if (!isEdit && allowOptionalBooking && createBookingNow && bookingFields.roomId) {
         await apiFetch('/api/bookings', {
@@ -304,8 +349,11 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
                   className="input-field"
                   value={form.idProofType}
                   onChange={(e) => {
-                    update('idProofType', e.target.value);
-                    setFieldErrors((p) => ({ ...p, idProofNumber: '' }));
+                    const nextType = e.target.value;
+                    update('idProofType', nextType);
+                    if (nextType === 'Masked Aadhaar') setAadhaarMaskStatus('Masked');
+                    else if (nextType === 'Non-Masked Aadhaar') setAadhaarMaskStatus('Non-Masked');
+                    setFieldErrors((p) => ({ ...p, idProofNumber: '', idDocument: '' }));
                   }}
                 >
                   {ID_PROOF_OPTIONS.map((opt) => (
@@ -349,31 +397,103 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
                 </div>
               )}
 
+              {form.idProofType === 'Aadhaar Card' && (
+                <FormField label="Aadhaar Document Version" className="md:col-span-2">
+                  <div className="flex flex-wrap gap-3 text-xs font-semibold pt-1">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="custAadhaarMask"
+                        checked={aadhaarMaskStatus === 'Masked'}
+                        onChange={() => {
+                          setAadhaarMaskStatus('Masked');
+                          setFieldErrors((p) => ({ ...p, idDocument: '' }));
+                        }}
+                      />
+                      Masked Aadhaar (UIDAI Compliant — Always Permitted)
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="custAadhaarMask"
+                        checked={aadhaarMaskStatus === 'Non-Masked'}
+                        onChange={() => {
+                          setAadhaarMaskStatus('Non-Masked');
+                          setFieldErrors((p) => ({ ...p, idDocument: '' }));
+                        }}
+                      />
+                      Non-Masked Aadhaar {settings?.aadhaarLegalAuthorization ? '(Legally Authorized)' : '(Requires Admin Legal Authorization)'}
+                    </label>
+                  </div>
+                </FormField>
+              )}
+
               <FormField
-                label="Upload Permitted Document (JPG / PNG / PDF — AES-256 Encrypted Vault)"
+                label="Upload Identity Document (JPG / JPEG / PNG / PDF — AES-256 Encrypted Vault)"
                 error={fieldErrors.idDocument}
                 hint={
-                  form.idProofType === 'Aadhaar Card' && !settings?.aadhaarLegalAuthorization
-                    ? 'Aadhaar photocopy upload is disabled without legal authorization.'
-                    : ''
+                  isAadhaarOption(form.idProofType)
+                    ? settings?.aadhaarLegalAuthorization
+                      ? 'Masked and legally authorized Non-Masked Aadhaar uploads supported (max 10 MB).'
+                      : 'Masked Aadhaar uploads supported (max 10 MB). Non-Masked Aadhaar requires Admin Legal Authorization.'
+                    : 'Accepted formats: JPG, JPEG, PNG, PDF (max 10 MB).'
                 }
                 className="md:col-span-2"
               >
-                <label className="flex items-center gap-2.5 input-field cursor-pointer hover:bg-slate-50">
-                  <Upload className="w-4 h-4 text-royal-700 shrink-0" />
-                  <span className="truncate text-xs text-slate-600">
-                    {idFile ? idFile.name : initialData?.idDocumentOriginalName || 'Choose photo or PDF document'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,application/pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      setIdFile(e.target.files?.[0] || null);
-                      setFieldErrors((p) => ({ ...p, idDocument: '' }));
-                    }}
-                  />
-                </label>
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 flex items-center gap-2.5 input-field cursor-pointer hover:bg-slate-50 min-w-0">
+                    <Upload className="w-4 h-4 text-royal-700 shrink-0" />
+                    <span className="truncate text-xs text-slate-700 font-medium">
+                      {idFile
+                        ? `${idFile.name} (${Math.max(1, Math.round(idFile.size / 1024))} KB)`
+                        : initialData?.idDocumentOriginalName
+                        ? `Current: ${initialData.idDocumentOriginalName} (click to replace)`
+                        : 'Choose JPG, JPEG, PNG, or PDF document'}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setUploadSuccess('');
+                        if (file) {
+                          const check = validateDocumentFileClient(file);
+                          if (!check.valid) {
+                            setIdFile(null);
+                            setFieldErrors((p) => ({ ...p, idDocument: check.message }));
+                            return;
+                          }
+                        }
+                        setIdFile(file);
+                        setFieldErrors((p) => ({ ...p, idDocument: '' }));
+                      }}
+                    />
+                  </label>
+                  {idFile && (
+                    <button
+                      type="button"
+                      onClick={() => setIdFile(null)}
+                      className="btn-secondary h-10 px-3 text-xs shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {saving && idFile && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex justify-between text-[11px] font-semibold text-royal-800">
+                      <span>Encrypting &amp; uploading {idFile.name}...</span>
+                      <span>{uploadProgress}%</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                      <div className="h-full bg-royal-800 transition-all" style={{ width: `${uploadProgress}%` }} />
+                    </div>
+                  </div>
+                )}
+                {uploadSuccess && (
+                  <div className="mt-2 text-xs font-semibold text-emerald-700">{uploadSuccess}</div>
+                )}
               </FormField>
 
               <div className="md:col-span-2 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">

@@ -130,7 +130,11 @@ function createApp() {
   }
 
   app.use((err, req, res, next) => {
-    console.error('[API Error]', err);
+    console.error('[API Error]', err.message);
+    if (err && err.name === 'MulterError') {
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file exceeds the 10 MB size limit.' : err.message;
+      return res.status(400).json({ message: msg });
+    }
     res.status(err.status || 500).json({ message: err.message || 'Internal server error' });
   });
 
