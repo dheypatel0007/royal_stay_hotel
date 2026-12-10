@@ -18,7 +18,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, settings, showToast } = useAuth();
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
 
   const [customerQuery, setCustomerQuery] = useState('');
   const [customers, setCustomers] = useState([]);

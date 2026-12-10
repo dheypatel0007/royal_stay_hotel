@@ -15,4 +15,7 @@ const activityLogSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+activityLogSchema.index({ createdAt: -1 });
+activityLogSchema.index({ action: 1 });
+
 module.exports = createModel('activityLogs', activityLogSchema);

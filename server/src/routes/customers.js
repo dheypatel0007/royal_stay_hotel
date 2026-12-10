@@ -149,7 +149,7 @@ async function storeEncryptedCustomerDoc({ customer, file, fileCheck, documentTy
 }
 
 // Long-Term Customer ID Proof Records
-router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), async (req, res) => {
+router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, res) => {
   try {
     const { range = 'all', startDate = '', endDate = '', q = '', idType = '', docStatus = 'all' } = req.query;
     const [customers, bookings, docs, settings] = await Promise.all([
@@ -271,7 +271,7 @@ router.get('/id-proof-records', authenticate, authorize('ADMIN', 'RECEPTIONIST',
   }
 });
 
-router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), async (req, res) => {
+router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, res) => {
   try {
     const q = String(req.query.q || '').trim().toLowerCase();
     const [allCustomers, bookings, settings] = await Promise.all([
@@ -314,7 +314,7 @@ router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), 
   }
 });
 
-router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), async (req, res) => {
+router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST'), async (req, res) => {
   try {
     const customer = await Customer.findById(req.params.id);
     if (!customer) return res.status(404).json({ message: 'Customer not found.' });

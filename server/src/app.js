@@ -22,6 +22,7 @@ const backupRoutes = require('./routes/backups');
 const exportRoutes = require('./routes/exports');
 const expenseRoutes = require('./routes/expenses');
 const { getDbMode } = require('./db/connection');
+const { rejectUnsafeMethods, requestSanitizer } = require('./middleware/security');
 
 function buildCorsOptions() {
   const configured = [
@@ -34,24 +35,30 @@ function buildCorsOptions() {
     .map((v) => v.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
-  const allowAllVercel = configured.length === 0;
+  const trustedDefaults = [
+    'https://royal-stay-hotel-self.vercel.app',
+    'https://royal-stay-hotel.vercel.app',
+  ];
+  const allowedSet = new Set([...trustedDefaults, ...configured]);
+  const isProd = process.env.NODE_ENV === 'production';
   const localOriginPattern = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
-  const vercelOriginPattern = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i;
+  const projectVercelPreviewPattern = /^https:\/\/royal-stay-hotel(?:-[a-z0-9-]+)?\.vercel\.app$/i;
 
   return {
     origin(origin, callback) {
       if (!origin) return callback(null, true);
       const cleanOrigin = origin.trim().replace(/\/+$/, '');
-      if (configured.includes('*') || configured.includes(cleanOrigin)) {
+      if (
+        allowedSet.has('*') ||
+        allowedSet.has(cleanOrigin) ||
+        projectVercelPreviewPattern.test(cleanOrigin)
+      ) {
         return callback(null, true);
       }
-      if (localOriginPattern.test(cleanOrigin)) {
+      if (!isProd && localOriginPattern.test(cleanOrigin)) {
         return callback(null, true);
       }
-      if (allowAllVercel && vercelOriginPattern.test(cleanOrigin)) {
-        return callback(null, true);
-      }
-      const err = new Error(`CORS blocked for origin: ${cleanOrigin}`);
+      const err = new Error('Origin not permitted by CORS policy.');
       err.status = 403;
       return callback(err);
     },
@@ -64,23 +71,42 @@ function buildCorsOptions() {
 function createApp() {
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
   const corsOptions = buildCorsOptions();
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   app.use(cors(corsOptions));
   app.options('*', cors(corsOptions));
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true }));
+  app.use(rejectUnsafeMethods);
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+  app.use(requestSanitizer);
 
   if (process.env.NODE_ENV !== 'test') {
     app.use(morgan('tiny'));
   }
 
-  const loginLimiter = rateLimit({
+  const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: Number(process.env.API_RATE_LIMIT_MAX) || (process.env.NODE_ENV === 'test' ? 5000 : 400),
     standardHeaders: true,
     legacyHeaders: false,
+    message: { message: 'Too many API requests. Please slow down and try again shortly.' },
+  });
+
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: Number(process.env.LOGIN_RATE_LIMIT_MAX) || 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many login attempts. Please try again after 15 minutes.' },
   });
 
   app.get('/api/health', (req, res) => {
@@ -94,6 +120,7 @@ function createApp() {
     });
   });
 
+  app.use('/api', apiLimiter);
   app.use('/api/auth/login', loginLimiter);
   app.use('/api/auth', authRoutes);
   app.use('/api/dashboard', dashboardRoutes);
@@ -130,12 +157,19 @@ function createApp() {
   }
 
   app.use((err, req, res, next) => {
-    console.error('[API Error]', err.message);
+    const status = err.status || (err.name === 'CastError' || err.name === 'ValidationError' ? 400 : 500);
+    console.error(`[API Error] ${req.method} ${req.originalUrl} -> ${status}: ${err.message}`);
     if (err && err.name === 'MulterError') {
       const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file exceeds the 10 MB size limit.' : err.message;
       return res.status(400).json({ message: msg });
     }
-    res.status(err.status || 500).json({ message: err.message || 'Internal server error' });
+    if (err && err.type === 'entity.too.large') {
+      return res.status(413).json({ message: 'Request payload exceeds allowed size limit.' });
+    }
+    const isProd = process.env.NODE_ENV === 'production';
+    const safeMessage =
+      status >= 500 && isProd ? 'An unexpected server error occurred. Please try again.' : err.message || 'Internal server error';
+    res.status(status).json({ message: safeMessage });
   });
 
   return app;

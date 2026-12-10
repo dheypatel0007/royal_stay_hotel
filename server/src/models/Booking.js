@@ -49,4 +49,8 @@ const bookingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+bookingSchema.index({ status: 1, roomId: 1 });
+bookingSchema.index({ customerId: 1, createdAt: -1 });
+bookingSchema.index({ checkInDate: -1 });
+
 module.exports = createModel('bookings', bookingSchema);

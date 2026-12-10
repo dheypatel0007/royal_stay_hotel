@@ -74,17 +74,20 @@ export default function Layout({ children }) {
     return () => clearInterval(t);
   }, []);
 
+  const hasRole = (roles) =>
+    roles.includes(user?.role) || (user?.role === 'SUPER_ADMIN' && roles.includes('ADMIN'));
+
   useEffect(() => {
     function handleKeyDown(e) {
       if (!e.ctrlKey && !e.metaKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'n' && ['ADMIN', 'RECEPTIONIST'].includes(user?.role)) {
+      if (key === 'n' && ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(user?.role)) {
         e.preventDefault();
         navigate('/new-booking');
-      } else if (key === 'f' && ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role)) {
+      } else if (key === 'f' && ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role)) {
         e.preventDefault();
         setShowGlobalSearch(true);
-      } else if (key === 'p' && ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role)) {
+      } else if (key === 'p' && ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role)) {
         if (!window.location.pathname.startsWith('/billing')) {
           e.preventDefault();
           navigate('/billing');
@@ -95,7 +98,7 @@ export default function Layout({ children }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [navigate, user]);
 
-  const visibleItems = SIDEBAR_ITEMS.filter((item) => item.roles.includes(user?.role));
+  const visibleItems = SIDEBAR_ITEMS.filter((item) => hasRole(item.roles));
 
   function SidebarContent({ isMobile = false }) {
     const isSlim = !isMobile && collapsed;
@@ -240,7 +243,7 @@ export default function Layout({ children }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-end max-w-xl min-w-0">
-            {['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role) && (
+            {['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role) && (
               <div className="w-full max-w-md min-w-0 hidden sm:block">
                 <SearchBar
                   compact
@@ -251,7 +254,7 @@ export default function Layout({ children }) {
                 />
               </div>
             )}
-            {['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role) && (
+            {['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role) && (
               <button
                 type="button"
                 onClick={() => setShowGlobalSearch(true)}

@@ -8,6 +8,7 @@ const Invoice = require('../models/Invoice');
 const HotelSettings = require('../models/HotelSettings');
 const HousekeepingLog = require('../models/HousekeepingLog');
 const { authenticate, authorize, logActivity } = require('../middleware/auth');
+const { validateIdParams } = require('../middleware/security');
 const {
   calculateNights,
   validateBookingScheduleIST,
@@ -25,11 +26,11 @@ const { computeDailyRegisterTotals } = require('../utils/cashRegisterSync');
 
 const router = express.Router();
 
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), async (req, res) => {
   try {
     const { status, q, date } = req.query;
     let bookings = await Booking.find({})
-      .populate('customerId', 'fullName mobile idProofType idProofNumber address city state pinCode')
+      .populate('customerId', 'fullName mobile idProofType address city state pinCode')
       .populate('roomId', 'roomNumber floor floorName roomType acType bedType pricePerNight status housekeepingStatus')
       .sort({ createdAt: -1 });
 
@@ -61,10 +62,10 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
-router.get('/:id', authenticate, async (req, res) => {
+router.get('/:id', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), validateIdParams('id'), async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id)
-      .populate('customerId')
+      .populate('customerId', 'customerCode fullName mobile alternateMobile email address city state pinCode nationality idProofType')
       .populate('roomId');
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
 

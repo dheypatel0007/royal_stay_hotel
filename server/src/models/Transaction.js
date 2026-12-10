@@ -37,4 +37,7 @@ const transactionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+transactionSchema.index({ bookingId: 1, paymentDate: -1 });
+transactionSchema.index({ paymentDate: -1, status: 1 });
+
 module.exports = createModel('transactions', transactionSchema);

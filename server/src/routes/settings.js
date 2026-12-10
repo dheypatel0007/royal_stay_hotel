@@ -52,6 +52,15 @@ router.get('/', authenticate, async (req, res) => {
   }
   const obj = typeof settings.toObject === 'function' ? settings.toObject() : { ...settings };
   obj.dbMode = getDbMode();
+  if (req.user.role === 'HOUSEKEEPING') {
+    delete obj.aadhaarAuthorizationNote;
+    delete obj.aadhaarLegalAuthorization;
+    delete obj.idProofRetentionDays;
+    delete obj.idProofAutoPurgeEnabled;
+    delete obj.idProofAuthorizedRoles;
+    delete obj.gstNumber;
+    delete obj.expenseCategories;
+  }
   res.json(obj);
 });
 

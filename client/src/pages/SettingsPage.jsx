@@ -4,7 +4,7 @@ import { apiFetch, formatDateTime } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function SettingsPage() {
-  const { settings, refreshSettings, showToast } = useAuth();
+  const { user, settings, refreshSettings, showToast } = useAuth();
   const [form, setForm] = useState({ ...settings });
   const [saving, setSaving] = useState(false);
   const [staff, setStaff] = useState([]);
@@ -349,6 +349,7 @@ export default function SettingsPage() {
           <select className="input-field" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
             <option value="RECEPTIONIST">RECEPTIONIST</option>
             <option value="ADMIN">ADMIN</option>
+            {user?.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">SUPER_ADMIN</option>}
             <option value="ACCOUNTANT">ACCOUNTANT</option>
             <option value="HOUSEKEEPING">HOUSEKEEPING</option>
           </select>

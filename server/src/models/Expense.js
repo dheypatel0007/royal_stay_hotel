@@ -40,4 +40,8 @@ const expenseSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+expenseSchema.index({ monthKey: 1, expenseDateISO: -1 });
+expenseSchema.index({ category: 1, paymentStatus: 1 });
+expenseSchema.index({ recurringRuleId: 1, monthKey: 1 });
+
 module.exports = createModel('expenses', expenseSchema);

@@ -15,7 +15,7 @@ import { FormField, validateMobileNumber, validateEmailAddress } from './FormFie
 export default function CustomerFormModal({ initialData = null, allowOptionalBooking = false, onClose, onSaved }) {
   const { user, settings, showToast } = useAuth();
   const isEdit = Boolean(initialData && initialData._id);
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
 
   const [form, setForm] = useState({
     fullName: initialData?.fullName || '',

@@ -50,4 +50,7 @@ const customerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+customerSchema.index({ mobile: 1 });
+customerSchema.index({ fullName: 1 });
+
 module.exports = createModel('customers', customerSchema);

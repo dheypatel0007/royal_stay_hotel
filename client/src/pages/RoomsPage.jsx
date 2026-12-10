@@ -116,9 +116,9 @@ export default function RoomsPage() {
     }
   }
 
-  const isAdmin = user?.role === 'ADMIN';
-  const isFrontDesk = ['ADMIN', 'RECEPTIONIST'].includes(user?.role);
-  const canHousekeep = ['ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST'].includes(user?.role);
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
+  const isFrontDesk = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(user?.role);
+  const canHousekeep = ['SUPER_ADMIN', 'ADMIN', 'HOUSEKEEPING', 'RECEPTIONIST'].includes(user?.role);
   const sym = settings.currencySymbol || '₹';
 
   return (

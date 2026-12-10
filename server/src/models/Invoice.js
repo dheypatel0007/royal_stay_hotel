@@ -62,4 +62,7 @@ const invoiceSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+invoiceSchema.index({ bookingId: 1 });
+invoiceSchema.index({ issuedAt: -1 });
+
 module.exports = createModel('invoices', invoiceSchema);

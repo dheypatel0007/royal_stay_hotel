@@ -10,15 +10,19 @@ process.env.LOCAL_DATA_DIR = path.join(TEST_ROOT, 'db');
 process.env.PRIVATE_VAULT_DIR = path.join(TEST_ROOT, 'private_vault');
 process.env.PRIMARY_BACKUP_DIR = path.join(TEST_ROOT, 'private_backups');
 process.env.BACKUP_SECONDARY_DIR = path.join(TEST_ROOT, 'private_backups_secondary');
+process.env.LOGIN_RATE_LIMIT_MAX = '100';
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
 
 const { DATA_DIR } = require('../src/db/localStore');
 const { connectDatabase } = require('../src/db/connection');
 const { seedIfEmpty } = require('../src/seed');
 const { createApp } = require('../src/app');
+const { JWT_SECRET } = require('../src/middleware/auth');
 const { toISTDateISO, toISTTimeHHmm } = require('../src/utils/istTime');
+const User = require('../src/models/User');
 const ActivityLog = require('../src/models/ActivityLog');
 const Customer = require('../src/models/Customer');
 const CustomerDocument = require('../src/models/CustomerDocument');
@@ -44,8 +48,8 @@ let receptionToken;
 let accountantToken;
 let housekeepingToken;
 
-async function req(urlPath, { method = 'GET', token = '', body = null } = {}) {
-  const headers = {};
+async function req(urlPath, { method = 'GET', token = '', body = null, headers: extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body && !(body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
@@ -1049,5 +1053,330 @@ describe('ROYAL STAY HOTEL — Permanent Storage, Document Vault, Exports & Encr
       403
     );
     await req('/api/settings', { method: 'PUT', token: adminToken, body: { idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'] } });
+  });
+
+  it('11. Enforces API security, RBAC, brute-force lockout, signup checks, token revocation, CORS & sanitization', async () => {
+    // 1. Unauthenticated access blocked with 401 across protected resources
+    for (const protectedPath of [
+      '/api/bookings',
+      '/api/customers',
+      '/api/expenses/dashboard',
+      '/api/expenses/profit-loss',
+      '/api/transactions',
+      '/api/documents',
+      '/api/settings',
+      '/api/auth/users',
+    ]) {
+      const unauth = await req(protectedPath);
+      assert.equal(unauth.status, 401, `Expected 401 on unauthenticated GET ${protectedPath}`);
+    }
+
+    // 2. Role-Based Access Control (RBAC) & Customer Data Privacy
+    assert.equal((await req('/api/expenses/dashboard', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/expenses/profit-loss', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/transactions', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/bookings', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/customers', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/search?q=a', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/settings/backups', { token: housekeepingToken })).status, 403);
+    assert.equal((await req('/api/settings', { method: 'PUT', token: housekeepingToken, body: { hotelName: 'Hacked' } })).status, 403);
+    const hkSettings = await req('/api/settings', { token: housekeepingToken });
+    assert.equal(hkSettings.status, 200);
+    assert.equal(hkSettings.data.gstNumber, undefined);
+    assert.equal(hkSettings.data.idProofRetentionDays, undefined);
+
+    const hkRooms = await req('/api/rooms', { token: housekeepingToken });
+    assert.equal(hkRooms.status, 200);
+    for (const r of hkRooms.data) {
+      assert.equal(r.activeGuestName, null, 'Housekeeping should not see activeGuestName');
+      assert.equal(r.activeBookingCode, null, 'Housekeeping should not see activeBookingCode');
+    }
+
+    assert.equal((await req('/api/expenses/dashboard', { token: receptionToken })).status, 403);
+    assert.equal((await req('/api/expenses/profit-loss', { token: receptionToken })).status, 403);
+    assert.equal((await req('/api/settings', { method: 'PUT', token: receptionToken, body: { hotelName: 'Hacked' } })).status, 403);
+    assert.equal((await req('/api/settings/backups', { token: receptionToken })).status, 403);
+    assert.equal((await req('/api/auth/users', { token: receptionToken })).status, 403);
+
+    assert.equal((await req('/api/customers', { token: accountantToken })).status, 403);
+    assert.equal((await req('/api/documents', { token: accountantToken })).status, 403);
+    assert.equal((await req('/api/settings', { method: 'PUT', token: accountantToken, body: { hotelName: 'Hacked' } })).status, 403);
+    assert.equal((await req('/api/settings/backups', { token: accountantToken })).status, 403);
+    const accSearch = await req('/api/search?q=meera', { token: accountantToken });
+    assert.equal(accSearch.status, 200);
+    assert.equal(accSearch.data.customers.length, 0, 'Accountant global search should omit customer PII records');
+
+    // 3. Invalid login generic error & brute-force lockout (5 fails -> 429)
+    const unknownUserLogin = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'doesnotexist_xyz', password: 'WrongPassword!1' },
+    });
+    assert.equal(unknownUserLogin.status, 401);
+    assert.equal(unknownUserLogin.data.message, 'Invalid username or password.');
+
+    // Create dedicated user for lockout, password policy, and token revocation tests
+    const secStaff = await req('/api/auth/users', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Security Test Desk',
+        username: 'sec_desk_test',
+        password: 'InitialStrong#Password1',
+        role: 'RECEPTIONIST',
+        phone: '9000001234',
+        email: 'secdesk@royalstay.test',
+      },
+    });
+    assert.equal(secStaff.status, 201);
+    const createdStaffRecord = await User.findOne({ username: 'sec_desk_test' });
+    assert.ok(createdStaffRecord.passwordHash.startsWith('$2'), 'Password must be bcrypt hashed');
+    assert.notEqual(createdStaffRecord.passwordHash, 'InitialStrong#Password1');
+
+    // 4 wrong attempts -> 401; 5th attempt triggers lockout -> 429; 6th attempt -> 429
+    for (let i = 1; i <= 4; i++) {
+      const badTry = await req('/api/auth/login', {
+        method: 'POST',
+        body: { username: 'sec_desk_test', password: `WrongPass!${i}` },
+      });
+      assert.equal(badTry.status, 401);
+      assert.equal(badTry.data.message, 'Invalid username or password.');
+    }
+    const fifthTry = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'sec_desk_test', password: 'WrongPass!5' },
+    });
+    assert.equal(fifthTry.status, 429);
+    const lockedEvenCorrect = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'sec_desk_test', password: 'InitialStrong#Password1' },
+    });
+    assert.equal(lockedEvenCorrect.status, 429);
+
+    // Clear lock via DB for next tests & log in cleanly with HttpOnly cookie + JWT
+    createdStaffRecord.failedLoginAttempts = 0;
+    createdStaffRecord.lockUntil = null;
+    await createdStaffRecord.save();
+
+    const goodLogin = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'sec_desk_test', password: 'InitialStrong#Password1', rememberMe: false },
+    });
+    assert.equal(goodLogin.status, 200);
+    const staffToken = goodLogin.data.token;
+    assert.ok(staffToken);
+    const setCookieHeader = goodLogin.headers.get('set-cookie') || '';
+    assert.ok(setCookieHeader.includes('rsh_session='), 'Login should issue rsh_session HttpOnly cookie');
+    assert.ok(setCookieHeader.includes('HttpOnly'));
+
+    // Cookie auth should work even without Authorization header
+    const cookieVal = setCookieHeader.split(';')[0];
+    const cookieMe = await req('/api/auth/me', { headers: { Cookie: cookieVal } });
+    assert.equal(cookieMe.status, 200);
+    assert.equal(cookieMe.data.username, 'sec_desk_test');
+
+    // 4. Expired JWT rejected (401)
+    const expiredJwt = jwt.sign(
+      { id: String(createdStaffRecord._id), role: 'RECEPTIONIST', username: 'sec_desk_test', tv: 0, jti: 'expired-jti' },
+      JWT_SECRET,
+      { expiresIn: -10 }
+    );
+    assert.equal((await req('/api/auth/me', { token: expiredJwt })).status, 401);
+
+    // 5. Logout revokes JWT (401 on replay)
+    const logoutRes = await req('/api/auth/logout', { method: 'POST', token: staffToken });
+    assert.equal(logoutRes.status, 200);
+    assert.ok((logoutRes.headers.get('set-cookie') || '').includes('Max-Age=0'));
+    assert.equal((await req('/api/auth/me', { token: staffToken })).status, 401, 'Revoked token must be rejected');
+
+    // 6. Change password enforces complexity & invalidates older JWTs via tokenVersion
+    const relogin = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'sec_desk_test', password: 'InitialStrong#Password1' },
+    });
+    assert.equal(relogin.status, 200);
+    const oldToken = relogin.data.token;
+
+    const weakChange = await req('/api/auth/change-password', {
+      method: 'POST',
+      token: oldToken,
+      body: { currentPassword: 'InitialStrong#Password1', newPassword: 'weak' },
+    });
+    assert.equal(weakChange.status, 400);
+
+    const strongChange = await req('/api/auth/change-password', {
+      method: 'POST',
+      token: oldToken,
+      body: { currentPassword: 'InitialStrong#Password1', newPassword: 'RotatedStrong#Password2' },
+    });
+    assert.equal(strongChange.status, 200);
+    assert.equal((await req('/api/auth/me', { token: oldToken })).status, 401, 'Old JWT invalidated after password change');
+
+    // 7. Secure Signup validations, privilege escalation prevention, duplicate prevention, activation flow
+    const escalationTry = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Malicious Escalator',
+        username: 'mal_admin',
+        email: 'mal@royalstay.test',
+        mobile: '9876543299',
+        password: 'StrongPassword!99',
+        confirmPassword: 'StrongPassword!99',
+        role: 'ADMIN',
+      },
+    });
+    assert.equal(escalationTry.status, 403);
+
+    const botTrapTry = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Bot User',
+        username: 'bot_user',
+        email: 'bot@royalstay.test',
+        mobile: '9876543288',
+        password: 'StrongPassword!99',
+        confirmPassword: 'StrongPassword!99',
+        website: 'https://spam.example',
+      },
+    });
+    assert.equal(botTrapTry.status, 400);
+
+    const mismatchTry = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Mismatch User',
+        username: 'mismatch_u',
+        email: 'mismatch@royalstay.test',
+        mobile: '9876543277',
+        password: 'StrongPassword!99',
+        confirmPassword: 'DifferentPassword!99',
+      },
+    });
+    assert.equal(mismatchTry.status, 400);
+
+    const validSignup = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'New Front Desk Staff',
+        username: 'new_desk_staff',
+        email: 'newdesk@royalstay.test',
+        mobile: '9876501122',
+        password: 'DeskStrong#Password1',
+        confirmPassword: 'DeskStrong#Password1',
+      },
+    });
+    assert.equal(validSignup.status, 201);
+    assert.equal(validSignup.data.emailVerificationPending, true);
+    assert.equal(validSignup.data.user.isActive, false);
+
+    // Duplicate username / email / mobile rejected -> 409
+    const dupEmail = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Duplicate Email',
+        username: 'unique_uname_1',
+        email: 'newdesk@royalstay.test',
+        mobile: '9876509988',
+        password: 'DeskStrong#Password1',
+        confirmPassword: 'DeskStrong#Password1',
+      },
+    });
+    assert.equal(dupEmail.status, 409);
+
+    const dupMobile = await req('/api/auth/signup', {
+      method: 'POST',
+      body: {
+        fullName: 'Duplicate Mobile',
+        username: 'unique_uname_2',
+        email: 'unique2@royalstay.test',
+        mobile: '9876501122',
+        password: 'DeskStrong#Password1',
+        confirmPassword: 'DeskStrong#Password1',
+      },
+    });
+    assert.equal(dupMobile.status, 409);
+
+    // Unverified user cannot log in until activated
+    const unverifiedLogin = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'new_desk_staff', password: 'DeskStrong#Password1' },
+    });
+    assert.equal(unverifiedLogin.status, 401);
+
+    // Forgot password returns generic response for both existing & unknown users
+    const forgotKnown = await req('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { identifier: 'newdesk@royalstay.test' },
+    });
+    const forgotUnknown = await req('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { identifier: 'nonexistent@royalstay.test' },
+    });
+    assert.equal(forgotKnown.status, 200);
+    assert.equal(forgotUnknown.status, 200);
+    assert.equal(forgotKnown.data.message, forgotUnknown.data.message);
+
+    // 8. CORS, Security Headers, NoSQL Injection, XSS Sanitization & Invalid ObjectId
+    const evilCors = await req('/api/health', { headers: { Origin: 'https://evil.example' } });
+    assert.equal(evilCors.status, 403);
+
+    const allowedCors = await req('/api/health', { headers: { Origin: 'https://royal-stay-hotel-self.vercel.app' } });
+    assert.equal(allowedCors.status, 200);
+    assert.equal(allowedCors.headers.get('access-control-allow-origin'), 'https://royal-stay-hotel-self.vercel.app');
+    assert.equal(allowedCors.headers.get('x-frame-options'), 'DENY');
+    assert.equal(allowedCors.headers.get('x-powered-by'), null);
+
+    const nosqlTry = await req('/api/auth/login', {
+      method: 'POST',
+      body: { username: { $ne: '' }, password: 'anything' },
+    });
+    assert.equal(nosqlTry.status, 400);
+
+    const badObjId = await req('/api/bookings/not-an-id', { token: adminToken });
+    assert.equal(badObjId.status, 400);
+
+    const xssExpense = await req('/api/expenses', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        title: '<script>alert(1)</script>Lobby Bulb',
+        category: 'Other Expenses',
+        amount: 250,
+        expenseDate: toISTDateISO(),
+        paymentMethod: 'Cash',
+        paymentStatus: 'Paid',
+        vendorName: 'Royal Hardware',
+      },
+    });
+    assert.equal(xssExpense.status, 201);
+    assert.equal(xssExpense.data.title.includes('<script>'), false, 'XSS payload must be sanitized');
+
+    const traceStatus = await new Promise((resolve, reject) => {
+      const r = http.request(`${baseUrl}/api/health`, { method: 'TRACE' }, (resp) => {
+        resp.resume();
+        resolve(resp.statusCode);
+      });
+      r.on('error', reject);
+      r.end();
+    });
+    assert.equal(traceStatus, 405);
+
+    // 9. SUPER_ADMIN role behaves with full Admin permissions & cannot be created via public signup
+    const superAdminUser = await User.create({
+      name: 'Hotel Owner',
+      username: 'superowner',
+      email: 'owner@royalstay.test',
+      passwordHash: createdStaffRecord.passwordHash,
+      role: 'SUPER_ADMIN',
+      roleTitle: 'Super Admin',
+      isActive: true,
+      emailVerified: true,
+    });
+    const superToken = jwt.sign(
+      { id: String(superAdminUser._id), role: 'SUPER_ADMIN', username: 'superowner', tv: 0, jti: 'super-jti-1' },
+      JWT_SECRET,
+      { expiresIn: '1h' }
+    );
+    assert.equal((await req('/api/settings', { token: superToken })).status, 200);
+    assert.equal((await req('/api/auth/users', { token: superToken })).status, 200);
   });
 });

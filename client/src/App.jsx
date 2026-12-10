@@ -1,30 +1,40 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import BookingFlowPage from './pages/BookingFlowPage';
-import CheckInPage from './pages/CheckInPage';
-import CheckOutPage from './pages/CheckOutPage';
-import RoomsPage from './pages/RoomsPage';
-import CustomersPage from './pages/CustomersPage';
-import CustomerIdRecordsPage from './pages/CustomerIdRecordsPage';
-import CustomerDocumentVaultPage from './pages/CustomerDocumentVaultPage';
-import BillingPage from './pages/BillingPage';
-import PaymentsPage from './pages/PaymentsPage';
-import ReceptionRegisterPage from './pages/ReceptionRegisterPage';
-import DailyCashReportPage from './pages/DailyCashReportPage';
-import HousekeepingPage from './pages/HousekeepingPage';
-import ReportsPage from './pages/ReportsPage';
-import ExpensesPage from './pages/ExpensesPage';
-import BackupRestorePage from './pages/BackupRestorePage';
-import SettingsPage from './pages/SettingsPage';
+import ErrorBoundary from './components/ErrorBoundary';
+import { PageLoader } from './components/LoadingSkeleton';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const BookingFlowPage = lazy(() => import('./pages/BookingFlowPage'));
+const CheckInPage = lazy(() => import('./pages/CheckInPage'));
+const CheckOutPage = lazy(() => import('./pages/CheckOutPage'));
+const RoomsPage = lazy(() => import('./pages/RoomsPage'));
+const CustomersPage = lazy(() => import('./pages/CustomersPage'));
+const CustomerIdRecordsPage = lazy(() => import('./pages/CustomerIdRecordsPage'));
+const CustomerDocumentVaultPage = lazy(() => import('./pages/CustomerDocumentVaultPage'));
+const BillingPage = lazy(() => import('./pages/BillingPage'));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
+const ReceptionRegisterPage = lazy(() => import('./pages/ReceptionRegisterPage'));
+const DailyCashReportPage = lazy(() => import('./pages/DailyCashReportPage'));
+const HousekeepingPage = lazy(() => import('./pages/HousekeepingPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
+const BackupRestorePage = lazy(() => import('./pages/BackupRestorePage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+
+function isRoleAllowed(userRole, roles) {
+  if (!roles) return true;
+  if (roles.includes(userRole)) return true;
+  if (userRole === 'SUPER_ADMIN' && roles.includes('ADMIN')) return true;
+  return false;
+}
 
 function ProtectedRoute({ roles, children }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (roles && !roles.includes(user.role)) {
+  if (!isRoleAllowed(user.role, roles)) {
     return (
       <div className="card-premium p-8 max-w-lg mx-auto mt-12 text-center space-y-2">
         <h2 className="text-xl font-extrabold text-rose-700">Access Restricted</h2>
@@ -42,14 +52,21 @@ function AppRoutes() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-royal-800 text-gold-400 font-bold text-lg">
-        Loading ROYAL STAY HOTEL...
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <PageLoader message="Verifying Royal Stay session..." />
       </div>
     );
   }
 
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+          <PageLoader />
+        </div>
+      }
+    >
+      <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
       <Route path="/" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
       <Route
@@ -203,16 +220,19 @@ function AppRoutes() {
           )
         }
       />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

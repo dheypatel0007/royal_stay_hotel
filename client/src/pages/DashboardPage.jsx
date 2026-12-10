@@ -27,6 +27,7 @@ import {
   QuickPaymentModal,
 } from '../components/QuickModals';
 import HousekeepingPage from './HousekeepingPage';
+import { DashboardSkeleton } from '../components/LoadingSkeleton';
 
 const ROOM_STATUS_CARD = {
   Available: 'bg-emerald-50/70 border-emerald-200 text-emerald-950 hover:border-emerald-400',
@@ -145,6 +146,10 @@ export default function DashboardPage() {
     return <HousekeepingPage />;
   }
 
+  if (loading && !data) {
+    return <DashboardSkeleton />;
+  }
+
   const stats = data?.stats || {};
   const rooms = data?.rooms || [];
   const arrivals = data?.todaysArrivals || [];
@@ -152,8 +157,8 @@ export default function DashboardPage() {
   const recentBookings = data?.recentBookings || [];
   const recentTransactions = data?.recentTransactions || [];
 
-  const isFrontDesk = ['ADMIN', 'RECEPTIONIST'].includes(user?.role);
-  const canFinance = ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role);
+  const isFrontDesk = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(user?.role);
+  const canFinance = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'].includes(user?.role);
 
   const kpiCards = [
     { label: 'Total Rooms', value: stats.totalRooms ?? 0, icon: BedDouble, color: 'text-royal-800 bg-royal-50' },

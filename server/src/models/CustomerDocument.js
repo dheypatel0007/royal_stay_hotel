@@ -55,4 +55,7 @@ const customerDocumentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+customerDocumentSchema.index({ customerId: 1, isDeleted: 1, uploadDate: -1 });
+customerDocumentSchema.index({ uploadDate: -1 });
+
 module.exports = createModel('customerDocuments', customerDocumentSchema);

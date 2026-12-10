@@ -163,12 +163,12 @@ export default function PaymentsPage() {
                   </td>
                   <td className="px-3 py-2.5 text-slate-600">{t.handledByName || 'Staff'}</td>
                   <td className="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
-                    {['ADMIN', 'ACCOUNTANT'].includes(user?.role) && t.status === 'Completed' && t.paymentType !== 'Refund' && (
+                    {['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'].includes(user?.role) && t.status === 'Completed' && t.paymentType !== 'Refund' && (
                       <button onClick={() => handleRefund(t)} className="btn-secondary h-7 px-2 text-[11px]" title="Refund">
                         <RotateCcw className="w-3 h-3" />
                       </button>
                     )}
-                    {user?.role === 'ADMIN' && (
+                    {['SUPER_ADMIN', 'ADMIN'].includes(user?.role) && (
                       <button onClick={() => handleDelete(t)} className="btn-danger h-7 px-2 text-[11px]" title="Admin Delete">
                         <Trash2 className="w-3 h-3" />
                       </button>

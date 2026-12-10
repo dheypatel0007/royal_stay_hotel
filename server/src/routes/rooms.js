@@ -47,6 +47,7 @@ router.get('/', authenticate, async (req, res) => {
         firstBookingByRoom.get(String(r._id)) ||
         null;
 
+      const hideGuestPII = req.user.role === 'HOUSEKEEPING';
       enriched.push({
         ...plain,
         roomType: 'Standard Room',
@@ -55,8 +56,8 @@ router.get('/', authenticate, async (req, res) => {
         bedType: 'Double',
         maxGuests: 2,
         isAvailableForDates,
-        activeGuestName: activeBooking && activeBooking.customerId ? activeBooking.customerId.fullName : null,
-        activeBookingCode: activeBooking ? activeBooking.bookingCode : null,
+        activeGuestName: hideGuestPII ? null : activeBooking && activeBooking.customerId ? activeBooking.customerId.fullName : null,
+        activeBookingCode: hideGuestPII ? null : activeBooking ? activeBooking.bookingCode : null,
         activeBookingStatus: activeBooking ? activeBooking.status : null,
         activeCheckInDate: activeBooking ? (activeBooking.actualCheckInAt || activeBooking.checkInDate) : null,
         activeCheckOutDate: activeBooking ? activeBooking.expectedCheckOutDate : null,

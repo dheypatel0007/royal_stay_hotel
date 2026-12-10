@@ -34,27 +34,37 @@ export function resolveApiUrl(path) {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
+  return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '';
 }
 
-export function setSession(token, user) {
+export function setSession(token, user, rememberMe) {
   if (!token || !user || typeof user !== 'object') {
     clearSession();
     return;
   }
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  const useLocal =
+    typeof rememberMe === 'boolean'
+      ? rememberMe
+      : localStorage.getItem(TOKEN_KEY) !== null || sessionStorage.getItem(TOKEN_KEY) === null;
+  const target = useLocal ? localStorage : sessionStorage;
+  const other = useLocal ? sessionStorage : localStorage;
+  other.removeItem(TOKEN_KEY);
+  other.removeItem(USER_KEY);
+  target.setItem(TOKEN_KEY, token);
+  target.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(USER_KEY);
 }
 
 export function getSavedUser() {
   try {
     const token = getToken();
-    const raw = localStorage.getItem(USER_KEY);
+    const raw = sessionStorage.getItem(USER_KEY) || localStorage.getItem(USER_KEY);
     if (!token || !raw) {
       if (raw && !token) clearSession();
       return null;
@@ -71,67 +81,93 @@ export function getSavedUser() {
   }
 }
 
+const inFlightGets = new Map();
+
 export async function apiFetch(url, options = {}) {
   const token = getToken();
   const isFormData = options.body instanceof FormData;
   const targetUrl = resolveApiUrl(url);
+  const method = (options.method || 'GET').toUpperCase();
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 
-  let res;
-  try {
-    res = await fetch(targetUrl, { ...options, headers });
-  } catch {
-    const err = new Error('Cannot connect to ROYAL STAY HOTEL backend server. Please verify the API URL and server status.');
-    err.status = 0;
-    throw err;
-  }
-  if (res.status === 401 && !url.includes('/api/auth/login')) {
-    clearSession();
-    window.dispatchEvent(new Event('rsh-unauthorized'));
+  const canDeduplicate = method === 'GET' && !options.signal && !options.skipDedup;
+  const dedupKey = canDeduplicate ? `${token ? 'auth' : 'anon'}:${targetUrl}` : '';
+  if (canDeduplicate && inFlightGets.has(dedupKey)) {
+    return inFlightGets.get(dedupKey);
   }
 
-  const contentType = res.headers.get('content-type') || '';
-  const isJson = contentType.includes('application/json');
-  const data = isJson ? await res.json() : await res.text();
+  const execute = async () => {
+    let res;
+    try {
+      res = await fetch(targetUrl, {
+        ...options,
+        method,
+        credentials: 'include',
+        headers,
+      });
+    } catch {
+      const err = new Error('Cannot connect to ROYAL STAY HOTEL backend server. Please verify the API URL and server status.');
+      err.status = 0;
+      throw err;
+    }
+    if (res.status === 401 && !url.includes('/api/auth/login') && !url.includes('/api/auth/logout')) {
+      clearSession();
+      window.dispatchEvent(new Event('rsh-unauthorized'));
+    }
 
-  const looksLikeHtml =
-    !isJson &&
-    typeof data === 'string' &&
-    (contentType.includes('text/html') || /^\s*<!doctype\s+html/i.test(data) || /<html[\s>]/i.test(data));
+    const contentType = res.headers.get('content-type') || '';
+    const isJson = contentType.includes('application/json');
+    const data = isJson ? await res.json() : await res.text();
 
-  if (looksLikeHtml) {
-    const err = new Error(
-      'API request received HTML instead of JSON. Ensure VITE_API_URL is configured to point to the Render backend.'
-    );
-    err.status = res.status || 502;
-    throw err;
+    const looksLikeHtml =
+      !isJson &&
+      typeof data === 'string' &&
+      (contentType.includes('text/html') || /^\s*<!doctype\s+html/i.test(data) || /<html[\s>]/i.test(data));
+
+    if (looksLikeHtml) {
+      const err = new Error(
+        'API request received HTML instead of JSON. Ensure VITE_API_URL is configured to point to the Render backend.'
+      );
+      err.status = res.status || 502;
+      throw err;
+    }
+
+    if (!res.ok) {
+      const isVercelWithoutApiUrl =
+        !RAW_API_BASE &&
+        typeof window !== 'undefined' &&
+        /\.vercel\.app$/i.test(window.location.hostname);
+
+      const fallbackMsg = isVercelWithoutApiUrl
+        ? `API request failed (HTTP ${res.status} on ${url}). VITE_API_URL is not set on Vercel—configure it to your Render backend URL and redeploy.`
+        : res.status >= 500
+        ? `Backend server error (HTTP ${res.status}). Please check the Render API service and logs.`
+        : `Request failed (HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''} on ${targetUrl})`;
+
+      const message =
+        (data && data.message) ||
+        (typeof data === 'string' && data.trim() ? data : '') ||
+        fallbackMsg;
+      const err = new Error(message);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  };
+
+  if (!canDeduplicate) {
+    return execute();
   }
 
-  if (!res.ok) {
-    const isVercelWithoutApiUrl =
-      !RAW_API_BASE &&
-      typeof window !== 'undefined' &&
-      /\.vercel\.app$/i.test(window.location.hostname);
-
-    const fallbackMsg = isVercelWithoutApiUrl
-      ? `API request failed (HTTP ${res.status} on ${url}). VITE_API_URL is not set on Vercel—configure it to your Render backend URL and redeploy.`
-      : res.status >= 500
-      ? `Backend server error (HTTP ${res.status}). Please check the Render API service and logs.`
-      : `Request failed (HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''} on ${targetUrl})`;
-
-    const message =
-      (data && data.message) ||
-      (typeof data === 'string' && data.trim() ? data : '') ||
-      fallbackMsg;
-    const err = new Error(message);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
+  const pending = execute().finally(() => {
+    inFlightGets.delete(dedupKey);
+  });
+  inFlightGets.set(dedupKey, pending);
+  return pending;
 }
 
 export function authUrl(path) {
@@ -150,6 +186,7 @@ export function apiUploadWithProgress(url, formData, { method = 'POST', onProgre
     const targetUrl = resolveApiUrl(url);
     const xhr = new XMLHttpRequest();
     xhr.open(method, targetUrl, true);
+    xhr.withCredentials = true;
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }

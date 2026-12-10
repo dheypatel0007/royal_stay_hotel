@@ -4,11 +4,11 @@ const Booking = require('../models/Booking');
 const Room = require('../models/Room');
 const Invoice = require('../models/Invoice');
 const Transaction = require('../models/Transaction');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
 
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, authorize('ADMIN', 'RECEPTIONIST', 'ACCOUNTANT'), async (req, res) => {
   try {
     const q = String(req.query.q || '').trim().toLowerCase();
     if (!q) {
@@ -23,21 +23,24 @@ router.get('/', authenticate, async (req, res) => {
       Transaction.find({}).sort({ paymentDate: -1 }),
     ]);
 
-    const customers = allCustomers
-      .filter(
-        (c) =>
-          String(c.fullName || '').toLowerCase().includes(q) ||
-          String(c.mobile || '').toLowerCase().includes(q) ||
-          String(c.alternateMobile || '').toLowerCase().includes(q)
-      )
-      .slice(0, 8)
-      .map((c) => ({
-        _id: c._id,
-        fullName: c.fullName,
-        mobile: c.mobile,
-        idProofType: c.idProofType,
-        city: c.city,
-      }));
+    const canSeeCustomers = ['SUPER_ADMIN', 'ADMIN', 'RECEPTIONIST'].includes(req.user.role);
+    const customers = canSeeCustomers
+      ? allCustomers
+          .filter(
+            (c) =>
+              String(c.fullName || '').toLowerCase().includes(q) ||
+              String(c.mobile || '').toLowerCase().includes(q) ||
+              String(c.alternateMobile || '').toLowerCase().includes(q)
+          )
+          .slice(0, 8)
+          .map((c) => ({
+            _id: c._id,
+            fullName: c.fullName,
+            mobile: c.mobile,
+            idProofType: c.idProofType,
+            city: c.city,
+          }))
+      : [];
 
     const bookings = allBookings
       .filter((b) => {

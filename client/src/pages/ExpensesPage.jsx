@@ -21,6 +21,7 @@ import {
 import { apiFetch, authUrl, formatDate, formatMoney, todayISO, resolveApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
+import { DashboardSkeleton } from '../components/LoadingSkeleton';
 
 const PAYMENT_METHODS = ['Cash', 'UPI', 'Bank Transfer', 'Card'];
 const MONTH_NAMES = [
@@ -30,7 +31,7 @@ const MONTH_NAMES = [
 
 export default function ExpensesPage() {
   const { user, settings, showToast } = useAuth();
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
 
   const nowISO = todayISO();
   const [selectedYear, setSelectedYear] = useState(Number(nowISO.slice(0, 4)));
@@ -542,7 +543,9 @@ export default function ExpensesPage() {
       )}
 
       {/* TAB 1: EXPENSE DASHBOARD */}
-      {tab === 'dashboard' && (
+      {loading && !dashboard && <DashboardSkeleton />}
+
+      {(dashboard || !loading) && tab === 'dashboard' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
             <div className="card-premium p-4">

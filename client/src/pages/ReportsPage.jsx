@@ -195,7 +195,7 @@ export default function ReportsPage() {
           Export Reports (Excel, CSV &amp; PDF — ID Numbers Masked by Default)
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {EXPORT_DATASETS.filter((d) => !d.adminOnly || user?.role === 'ADMIN').map((ds) => (
+          {EXPORT_DATASETS.filter((d) => !d.adminOnly || ['SUPER_ADMIN', 'ADMIN'].includes(user?.role)).map((ds) => (
             <div key={ds.key} className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800">{ds.label}</span>
               <div className="flex gap-1">
