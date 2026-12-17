@@ -122,26 +122,19 @@ export default function CustomerIdRecordsPage() {
   }
 
   async function fetchDocumentBlob(urlPath) {
-    const token = getToken();
-    const res = await fetch(resolveApiUrl(urlPath), {
-      method: 'GET',
-      credentials: 'include',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const info = await apiFetch(urlPath);
+    const signedUrl = info?.signedUrl || info?.url;
+    if (!signedUrl) {
+      throw new Error('Unable to generate signed URL for identity document.');
+    }
+    const res = await fetch(signedUrl);
     if (!res.ok) {
-      let msg = 'Unable to retrieve identity document.';
-      try {
-        const json = await res.json();
-        if (json?.message) msg = json.message;
-      } catch {
-        // ignore parse error
-      }
-      throw new Error(msg);
+      throw new Error('Unable to retrieve identity document from Supabase Storage.');
     }
     const blob = await res.blob();
     return {
       blobUrl: URL.createObjectURL(blob),
-      mimeType: res.headers.get('content-type') || blob.type || '',
+      mimeType: info?.mimeType || res.headers.get('content-type') || blob.type || '',
     };
   }
 

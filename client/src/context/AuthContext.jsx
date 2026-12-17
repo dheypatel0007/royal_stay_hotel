@@ -1,12 +1,17 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { apiFetch, clearSession, getSavedUser, getToken, setSession } from '../lib/api';
+import { supabase } from '../lib/supabaseClient';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { mapStaff } from '../lib/supabaseMappers';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const online = useOnlineStatus();
   const [user, setUser] = useState(() => getSavedUser());
   const [settings, setSettings] = useState({
     hotelName: 'ROYAL STAY HOTEL',
+    tagline: 'Your Comfort, Our Royal Hospitality.',
     address: '',
     email: '',
     contact: '',
@@ -20,7 +25,8 @@ export function AuthProvider({ children }) {
     idProofAuthorizedRoles: ['ADMIN', 'RECEPTIONIST'],
   });
   const [toast, setToast] = useState(null);
-  const [loadingAuth, setLoadingAuth] = useState(Boolean(getToken()));
+  const [loadingAuth, setLoadingAuth] = useState(true);
+  const [realtimeTick, setRealtimeTick] = useState(0);
 
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type, id: Date.now() });
@@ -28,13 +34,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(t);
   }, [toast]);
 
   const refreshSettings = useCallback(async () => {
     try {
-      if (getToken()) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session) {
         const s = await apiFetch('/api/settings');
         setSettings(s);
       } else {
@@ -42,17 +49,37 @@ export function AuthProvider({ children }) {
         setSettings((prev) => ({ ...prev, ...s }));
       }
     } catch {
-      // ignore if offline
+      // keep existing settings if offline
     }
   }, []);
 
-  const refreshUser = useCallback(async () => {
-    if (!getToken()) return null;
-    const me = await apiFetch('/api/auth/me');
-    setSession(getToken(), me);
-    setUser(me);
-    return me;
+  const syncFromSupabaseSession = useCallback(async (session) => {
+    if (!session?.user) {
+      clearSession();
+      setUser(null);
+      return null;
+    }
+    const { data: prof, error } = await supabase
+      .from('staff_profiles')
+      .select('*')
+      .eq('id', session.user.id)
+      .maybeSingle();
+
+    if (error || !prof || !prof.is_active) {
+      clearSession();
+      setUser(null);
+      return null;
+    }
+    const mapped = mapStaff(prof);
+    setSession(session.access_token, mapped);
+    setUser(mapped);
+    return mapped;
   }, []);
+
+  const refreshUser = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    return syncFromSupabaseSession(data?.session || null);
+  }, [syncFromSupabaseSession]);
 
   useEffect(() => {
     const onUnauth = () => setUser(null);
@@ -61,22 +88,75 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const scheduleSessionSync = (session) => {
+      window.setTimeout(() => {
+        if (!active) return;
+        Promise.resolve()
+          .then(async () => {
+            await syncFromSupabaseSession(session);
+            await refreshSettings();
+          })
+          .catch((error) => {
+            showToast(error.message || 'Unable to refresh the staff session.', 'error');
+          });
+      }, 0);
+    };
     async function init() {
-      await refreshSettings();
-      if (getToken()) {
-        try {
-          await refreshUser();
-        } catch (err) {
-          if (!err || [401, 403, 404].includes(err.status)) {
-            clearSession();
-            setUser(null);
-          }
-        }
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
+      if (data?.session) {
+        await syncFromSupabaseSession(data.session);
+      } else if (getToken()) {
+        clearSession();
+        setUser(null);
       }
-      setLoadingAuth(false);
+      await refreshSettings();
+      if (active) setLoadingAuth(false);
     }
     init();
-  }, [refreshSettings, refreshUser]);
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        clearSession();
+        setUser(null);
+      } else if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        scheduleSessionSync(session);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, [refreshSettings, showToast, syncFromSupabaseSession]);
+
+  // Global Supabase Realtime subscription for authenticated staff
+  useEffect(() => {
+    if (!user?.id || !online) return;
+    const channel = supabase
+      .channel('rsh-staff-live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, (payload) => {
+        const n = payload.new;
+        if (n?.title) showToast(n.title, 'info');
+        setRealtimeTick((t) => t + 1);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => {
+        setRealtimeTick((t) => t + 1);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, () => {
+        setRealtimeTick((t) => t + 1);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
+        setRealtimeTick((t) => t + 1);
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, online, showToast]);
 
   const login = useCallback(
     async (username, password, rememberMe = false) => {
@@ -85,7 +165,7 @@ export function AuthProvider({ children }) {
         body: JSON.stringify({ username, password, rememberMe }),
       });
       if (!res?.token || !res?.user?.role) {
-        throw new Error('Invalid login response from server. Please check API configuration.');
+        throw new Error('Invalid login response from authentication service.');
       }
       setSession(res.token, res.user, rememberMe);
       setUser(res.user);
@@ -110,6 +190,8 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       settings,
+      online,
+      realtimeTick,
       refreshSettings,
       refreshUser,
       login,
@@ -118,7 +200,7 @@ export function AuthProvider({ children }) {
       toast,
       showToast,
     }),
-    [user, settings, refreshSettings, refreshUser, login, logout, loadingAuth, toast, showToast]
+    [user, settings, online, realtimeTick, refreshSettings, refreshUser, login, logout, loadingAuth, toast, showToast]
   );
 
   return (

@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 
 export default function CheckInPage() {
-  const { user, settings, showToast } = useAuth();
+  const { user, settings, realtimeTick, showToast } = useAuth();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [bookings, setBookings] = useState([]);
@@ -29,7 +29,7 @@ export default function CheckInPage() {
 
   useEffect(() => {
     loadReserved();
-  }, [loadReserved]);
+  }, [loadReserved, realtimeTick]);
 
   async function handleConfirmCheckIn(booking) {
     setProcessingId(booking._id);
@@ -120,6 +120,15 @@ export default function CheckInPage() {
                     <div>
                       <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-royal-50 text-royal-800 border border-royal-200">
                         {b.bookingCode}
+                      </span>
+                      <span
+                        className={`ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded ${
+                          b.bookingSource === 'Online'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {b.bookingSource === 'Online' ? 'Online Website' : b.bookingType || 'Reception'}
                       </span>
                       <h3 className="text-lg font-extrabold text-slate-900 mt-1">{c.fullName || 'Guest'}</h3>
                       <p className="text-xs text-slate-600">

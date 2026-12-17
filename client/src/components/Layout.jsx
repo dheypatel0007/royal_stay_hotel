@@ -24,6 +24,9 @@ import {
   Menu,
   X,
   KeyRound,
+  Globe,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { resolveApiUrl } from '../lib/api';
@@ -34,6 +37,7 @@ import ChangePasswordModal from './ChangePasswordModal';
 
 const SIDEBAR_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'RECEPTIONIST', 'ACCOUNTANT', 'HOUSEKEEPING'] },
+  { to: '/online-requests', label: 'Online Requests', icon: Globe, roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/new-booking', label: 'New Booking', icon: CalendarPlus, roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/walk-in', label: 'Walk-in Customer', icon: UserPlus, roles: ['ADMIN', 'RECEPTIONIST'] },
   { to: '/check-in', label: 'Check-in', icon: LogIn, roles: ['ADMIN', 'RECEPTIONIST'] },
@@ -53,7 +57,7 @@ const SIDEBAR_ITEMS = [
 ];
 
 export default function Layout({ children }) {
-  const { user, settings, logout } = useAuth();
+  const { user, settings, online, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -263,16 +267,23 @@ export default function Layout({ children }) {
             )}
 
             <span
-              className={`hidden md:inline-block text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
-                settings.dbMode === 'atlas'
+              className={`hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+                online
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-royal-800 border-slate-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}
             >
-              {settings.dbMode === 'atlas' ? 'Atlas DB' : 'Local DB'}
+              {online ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              {online ? 'Supabase Live' : 'Offline — Read Only'}
             </span>
           </div>
         </header>
+
+        {!online && (
+          <div className="no-print bg-rose-600 text-white px-4 py-2 text-xs font-bold text-center">
+            Internet connection lost. Offline mode active — bookings, check-in/out, and payments are disabled until connection returns.
+          </div>
+        )}
 
         <main className="flex-1 lg:overflow-y-auto p-3.5 sm:p-5 bg-[#F4F6F9]">
           <div className="w-full">{children}</div>

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Settings, Upload, Save, Database, Users, ShieldCheck, Plus, KeyRound, X } from 'lucide-react';
 import { apiFetch, formatDateTime } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import WebsiteCmsSection from '../components/WebsiteCmsSection';
 
 export default function SettingsPage() {
   const { user, settings, refreshSettings, showToast } = useAuth();
@@ -184,6 +185,47 @@ export default function SettingsPage() {
               <input className="input-field" value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </div>
             <div>
+              <label className="label-text">City</label>
+              <input className="input-field" value={form.city || ''} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            </div>
+            <div>
+              <label className="label-text">State / PIN Code</label>
+              <div className="flex gap-2">
+                <input className="input-field" placeholder="State" value={form.state || ''} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+                <input className="input-field w-28" placeholder="PIN" value={form.pinCode || ''} onChange={(e) => setForm({ ...form, pinCode: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="label-text">WhatsApp Number (Optional)</label>
+              <input className="input-field" value={form.whatsappNumber || ''} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} />
+            </div>
+            <div>
+              <label className="label-text">Website Tagline</label>
+              <input className="input-field" value={form.tagline || ''} onChange={(e) => setForm({ ...form, tagline: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label-text">About Hotel Introduction (Customer Website)</label>
+              <textarea rows={2} className="input-field" value={form.aboutSummary || ''} onChange={(e) => setForm({ ...form, aboutSummary: e.target.value })} />
+            </div>
+            <div>
+              <label className="label-text">Booking Policy</label>
+              <textarea rows={2} className="input-field" value={form.bookingPolicy || ''} onChange={(e) => setForm({ ...form, bookingPolicy: e.target.value })} />
+            </div>
+            <div>
+              <label className="label-text">Cancellation Policy</label>
+              <textarea rows={2} className="input-field" value={form.cancellationPolicy || ''} onChange={(e) => setForm({ ...form, cancellationPolicy: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2 flex flex-wrap gap-5 py-1">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={form.onlineBookingEnabled !== false} onChange={(e) => setForm({ ...form, onlineBookingEnabled: e.target.checked })} />
+                Accept Online Website Booking Requests
+              </label>
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={Boolean(form.autoConfirmOnlineBookings)} onChange={(e) => setForm({ ...form, autoConfirmOnlineBookings: e.target.checked })} />
+                Auto-Approve Online Requests (instead of Pending Reception Review)
+              </label>
+            </div>
+            <div>
               <label className="label-text">AC Room Price / Night ({form.currencySymbol || '₹'})</label>
               <input
                 type="number"
@@ -331,7 +373,7 @@ export default function SettingsPage() {
             </h2>
             <div className="text-xs text-slate-600 space-y-1">
               <div>
-                Active Mode: <b>{settings.dbMode === 'atlas' ? 'MongoDB Atlas' : 'Persistent Local DB (server/data/db)'}</b>
+                Active Mode: <b>Supabase PostgreSQL (Unified Cloud DB)</b>
               </div>
               <div>Last Backup: {settings.lastBackupAt ? formatDateTime(settings.lastBackupAt) : 'Not run yet'}</div>
             </div>
@@ -445,6 +487,9 @@ export default function SettingsPage() {
           </table>
         </div>
       </div>
+
+      {/* Website CMS & Room Availability Blocking */}
+      <WebsiteCmsSection />
 
       {/* Admin Password Reset Modal */}
       {resetTarget && (

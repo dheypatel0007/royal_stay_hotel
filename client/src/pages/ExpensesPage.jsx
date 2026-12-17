@@ -18,7 +18,8 @@ import {
   IndianRupee,
   Bell,
 } from 'lucide-react';
-import { apiFetch, authUrl, formatDate, formatMoney, todayISO, resolveApiUrl } from '../lib/api';
+import { apiFetch, formatDate, formatMoney, todayISO, resolveApiUrl } from '../lib/api';
+import { exportMonthlyExpenses } from '../lib/supabaseExportService';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 import { DashboardSkeleton } from '../components/LoadingSkeleton';
@@ -508,12 +509,20 @@ export default function ExpensesPage() {
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
-          <a href={authUrl(`/api/expenses/monthly/pdf?${monthParams}`)} target="_blank" rel="noreferrer" className="btn-primary h-8 px-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => exportMonthlyExpenses(selectedYear, selectedMonth, 'pdf', settings.hotelName)}
+            className="btn-primary h-8 px-2.5 text-xs"
+          >
             <FileDown className="w-3.5 h-3.5" /> PDF
-          </a>
-          <a href={authUrl(`/api/expenses/monthly/excel?${monthParams}`)} className="btn-gold h-8 px-2.5 text-xs">
+          </button>
+          <button
+            type="button"
+            onClick={() => exportMonthlyExpenses(selectedYear, selectedMonth, 'excel', settings.hotelName)}
+            className="btn-gold h-8 px-2.5 text-xs"
+          >
             <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
-          </a>
+          </button>
         </div>
       </div>
 
@@ -1219,7 +1228,10 @@ export default function ExpensesPage() {
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={authUrl(`/api/expenses/${receiptViewer.exp._id}/receipt?download=true`)}
+                  href={receiptViewer.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  download={receiptViewer.exp.receiptOriginalName || true}
                   className="btn-gold h-7 px-2.5 text-[11px]"
                 >
                   Download

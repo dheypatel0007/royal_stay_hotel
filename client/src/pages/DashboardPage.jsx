@@ -114,7 +114,7 @@ function OccupancyDonut({ total = 12, occupied = 0, reserved = 0, available = 0,
 }
 
 export default function DashboardPage() {
-  const { user, settings } = useAuth();
+  const { user, settings, realtimeTick } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -140,7 +140,7 @@ export default function DashboardPage() {
     if (user?.role !== 'HOUSEKEEPING') {
       loadDashboard();
     }
-  }, [loadDashboard, user?.role]);
+  }, [loadDashboard, user?.role, realtimeTick]);
 
   if (user?.role === 'HOUSEKEEPING') {
     return <HousekeepingPage />;
@@ -215,6 +215,18 @@ export default function DashboardPage() {
           <span>{error}</span>
           <button onClick={loadDashboard} className="btn-secondary h-8 px-3 text-xs shrink-0">
             Retry
+          </button>
+        </div>
+      )}
+
+      {isFrontDesk && ((stats.pendingOnlineRequests ?? 0) > 0 || (stats.cancellationRequests ?? 0) > 0) && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-3">
+          <span>
+            Live Website Alerts: <b>{stats.pendingOnlineRequests ?? 0}</b> pending online booking request(s) and{' '}
+            <b>{stats.cancellationRequests ?? 0}</b> cancellation request(s) awaiting review.
+          </span>
+          <button onClick={() => navigate('/online-requests')} className="btn-gold h-8 px-3 text-xs shrink-0">
+            Review Online Requests &rarr;
           </button>
         </div>
       )}
@@ -403,10 +415,29 @@ export default function DashboardPage() {
                   </tr>
                 ) : (
                   recentBookings.map((b) => (
-                    <tr key={b._id} className="hover:bg-slate-50">
-                      <td className="px-3.5 py-2.5 font-semibold text-royal-800 whitespace-nowrap">{b.bookingCode}</td>
-                      <td className="px-3.5 py-2.5 truncate max-w-[140px]">{b.customerId?.fullName || '-'}</td>
-                      <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">Rm {b.roomNumber}</td>
+                    <tr
+                      key={b._id}
+                      onClick={() => navigate(b.bookingSource === 'Online' ? '/online-requests' : '/reception-register')}
+                      className="hover:bg-slate-50 cursor-pointer"
+                    >
+                      <td className="px-3.5 py-2.5 font-semibold text-royal-800 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span>{b.bookingCode}</span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                              b.bookingSource === 'Online'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {b.bookingSource === 'Online' ? 'Online' : b.bookingType === 'Walk-In' ? 'Walk-In' : 'Desk'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 truncate max-w-[140px]">{b.customerId?.fullName || b.guestNameSnapshot || '-'}</td>
+                      <td className="px-3.5 py-2.5 font-semibold whitespace-nowrap">
+                        {b.roomNumber ? `Rm ${b.roomNumber}` : 'Unassigned'}
+                      </td>
                       <td className="px-3.5 py-2.5 text-right font-bold whitespace-nowrap">{formatMoney(b.totalAmount, settings.currencySymbol)}</td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap">{b.status}</td>
                     </tr>

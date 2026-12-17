@@ -222,14 +222,20 @@ export default function CustomersPage() {
                     )}
                   </div>
                   {selectedDetail.idDocumentPath ? (
-                    <a
-                      href={authUrl(`/api/customers/${selectedDetail._id}/document`)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiFetch(`/api/customers/${selectedDetail._id}/document`);
+                          if (res?.signedUrl) window.open(res.signedUrl, '_blank', 'noopener,noreferrer');
+                        } catch (err) {
+                          showToast(err.message, 'error');
+                        }
+                      }}
                       className="btn-primary h-8 px-3 text-xs mt-2 inline-flex"
                     >
                       <ShieldAlert className="w-3.5 h-3.5 text-gold-400" /> View Protected ID Document
-                    </a>
+                    </button>
                   ) : (
                     <div className="text-slate-400 mt-1">No ID scan uploaded</div>
                   )}

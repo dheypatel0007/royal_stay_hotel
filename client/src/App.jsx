@@ -7,6 +7,7 @@ import { PageLoader } from './components/LoadingSkeleton';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const OnlineRequestsPage = lazy(() => import('./pages/OnlineRequestsPage'));
 const BookingFlowPage = lazy(() => import('./pages/BookingFlowPage'));
 const CheckInPage = lazy(() => import('./pages/CheckInPage'));
 const CheckOutPage = lazy(() => import('./pages/CheckOutPage'));
@@ -114,6 +115,14 @@ function AppRoutes() {
             <Layout>
               <Routes>
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route
+                  path="/online-requests"
+                  element={
+                    <ProtectedRoute roles={['ADMIN', 'RECEPTIONIST']}>
+                      <OnlineRequestsPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/new-booking"
                   element={

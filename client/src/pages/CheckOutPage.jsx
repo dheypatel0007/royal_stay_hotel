@@ -22,6 +22,7 @@ export default function CheckOutPage() {
   const [svcDesc, setSvcDesc] = useState('');
   const [svcQty, setSvcQty] = useState('1');
   const [svcPrice, setSvcPrice] = useState('');
+  const [serviceIdempotencyKey, setServiceIdempotencyKey] = useState('');
   const [addingSvc, setAddingSvc] = useState(false);
 
   const [discountInput, setDiscountInput] = useState('0');
@@ -69,10 +70,21 @@ export default function CheckOutPage() {
     if (selectedId) loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
+  useEffect(() => {
+    if (!detail?._id) return;
+    const storageKey = `rsh-service-charge:${detail._id}`;
+    const key = sessionStorage.getItem(storageKey) || crypto.randomUUID();
+    sessionStorage.setItem(storageKey, key);
+    setServiceIdempotencyKey(key);
+  }, [detail?._id]);
+
   async function handleAddService(e) {
     e.preventDefault();
     if (!detail || !svcDesc || svcPrice === '') return;
     setAddingSvc(true);
+    const key = serviceIdempotencyKey || crypto.randomUUID();
+    sessionStorage.setItem(`rsh-service-charge:${detail._id}`, key);
+    setServiceIdempotencyKey(key);
     try {
       await apiFetch(`/api/bookings/${detail._id}/services`, {
         method: 'POST',
@@ -81,11 +93,15 @@ export default function CheckOutPage() {
           description: svcDesc,
           quantity: Number(svcQty) || 1,
           unitPrice: Number(svcPrice) || 0,
+          idempotencyKey: key,
         }),
       });
       setSvcDesc('');
       setSvcQty('1');
       setSvcPrice('');
+      const nextKey = crypto.randomUUID();
+      sessionStorage.setItem(`rsh-service-charge:${detail._id}`, nextKey);
+      setServiceIdempotencyKey(nextKey);
       await loadDetail(detail._id);
       showToast('Extra charge added and bill recalculated.');
     } catch (err) {

@@ -13,7 +13,9 @@ import {
   FileSpreadsheet,
   FileDown,
 } from 'lucide-react';
-import { apiFetch, authUrl, formatDateTime } from '../lib/api';
+import { apiFetch, formatDateTime } from '../lib/api';
+import { triggerBlobDownload } from '../lib/exportUtils';
+import { exportDatasetFromSupabase } from '../lib/supabaseExportService';
 import { useAuth } from '../context/AuthContext';
 
 const EXPORT_DATASETS = [
@@ -60,7 +62,10 @@ export default function BackupRestorePage() {
     setCreating(true);
     try {
       const rec = await apiFetch('/api/backups', { method: 'POST' });
-      showToast(`Backup ${rec.backupCode} created (${formatBytes(rec.sizeBytes)}) and replicated to secondary storage.`);
+      if (rec._snapshotJson) {
+        triggerBlobDownload(rec._snapshotJson, rec.fileName || `${rec.backupCode}.json`, 'application/json');
+      }
+      showToast(`Backup ${rec.backupCode} created (${formatBytes(rec.sizeBytes)}) and downloaded as JSON snapshot.`);
       loadBackups();
     } catch (err) {
       showToast(err.message, 'error');
@@ -237,9 +242,13 @@ export default function BackupRestorePage() {
                     </td>
                     <td className="px-3.5 py-2.5 whitespace-nowrap">{b.createdByName || 'System'}</td>
                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1">
-                      <a href={authUrl(`/api/backups/${b._id}/download`)} className="btn-secondary h-7 px-2.5 text-[11px]">
-                        <Download className="w-3 h-3" /> Download
-                      </a>
+                      <button
+                        type="button"
+                        onClick={handleCreateBackup}
+                        className="btn-secondary h-7 px-2.5 text-[11px]"
+                      >
+                        <Download className="w-3 h-3" /> Export Snapshot
+                      </button>
                       <button
                         onClick={() => handleRestore(b)}
                         disabled={restoringId === b._id || b.status !== 'Success'}
@@ -283,15 +292,27 @@ export default function BackupRestorePage() {
               <div key={ds.key} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3">
                 <div className="font-bold text-sm text-royal-800">{ds.label}</div>
                 <div className="flex flex-wrap gap-1.5">
-                  <a href={authUrl(`/api/exports/${ds.key}/excel${qs}`)} className="btn-gold h-8 px-2.5 text-xs flex-1">
+                  <button
+                    type="button"
+                    onClick={() => exportDatasetFromSupabase(ds.key, 'excel', { includeSensitive: includeSensitiveExport })}
+                    className="btn-gold h-8 px-2.5 text-xs flex-1"
+                  >
                     <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
-                  </a>
-                  <a href={authUrl(`/api/exports/${ds.key}/csv${qs}`)} className="btn-secondary h-8 px-2.5 text-xs flex-1">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportDatasetFromSupabase(ds.key, 'csv', { includeSensitive: includeSensitiveExport })}
+                    className="btn-secondary h-8 px-2.5 text-xs flex-1"
+                  >
                     CSV
-                  </a>
-                  <a href={authUrl(`/api/exports/${ds.key}/pdf${qs}`)} target="_blank" rel="noreferrer" className="btn-primary h-8 px-2.5 text-xs flex-1">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportDatasetFromSupabase(ds.key, 'pdf', { includeSensitive: includeSensitiveExport })}
+                    className="btn-primary h-8 px-2.5 text-xs flex-1"
+                  >
                     <FileDown className="w-3.5 h-3.5" /> PDF
-                  </a>
+                  </button>
                 </div>
               </div>
             );

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { BarChart3, FileDown, FileSpreadsheet, IndianRupee, TrendingUp, AlertCircle } from 'lucide-react';
-import { apiFetch, authUrl, formatDateTime, formatMoney } from '../lib/api';
+import { apiFetch, formatDateTime, formatMoney } from '../lib/api';
+import { exportDatasetFromSupabase, exportReceptionRegister } from '../lib/supabaseExportService';
 import { useAuth } from '../context/AuthContext';
 
 const EXPORT_DATASETS = [
@@ -63,12 +64,12 @@ export default function ReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a href={authUrl(`/api/reports/reception-register/pdf?${queryStr}`)} target="_blank" rel="noreferrer" className="btn-primary h-9 px-3 text-xs">
+          <button type="button" onClick={() => exportReceptionRegister(queryStr, 'pdf', settings.hotelName)} className="btn-primary h-9 px-3 text-xs">
             <FileDown className="w-4 h-4" /> Register PDF
-          </a>
-          <a href={authUrl(`/api/reports/reception-register/excel?${queryStr}`)} target="_blank" rel="noreferrer" className="btn-gold h-9 px-3 text-xs">
+          </button>
+          <button type="button" onClick={() => exportReceptionRegister(queryStr, 'excel', settings.hotelName)} className="btn-gold h-9 px-3 text-xs">
             <FileSpreadsheet className="w-4 h-4" /> Register Excel
-          </a>
+          </button>
         </div>
       </div>
 
@@ -199,9 +200,9 @@ export default function ReportsPage() {
             <div key={ds.key} className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800">{ds.label}</span>
               <div className="flex gap-1">
-                <a href={authUrl(`/api/exports/${ds.key}/excel`)} className="btn-gold h-7 px-2 text-[11px]">Excel</a>
-                <a href={authUrl(`/api/exports/${ds.key}/csv`)} className="btn-secondary h-7 px-2 text-[11px]">CSV</a>
-                <a href={authUrl(`/api/exports/${ds.key}/pdf`)} target="_blank" rel="noreferrer" className="btn-primary h-7 px-2 text-[11px]">PDF</a>
+                <button type="button" onClick={() => exportDatasetFromSupabase(ds.key, 'excel', { hotelName: settings.hotelName })} className="btn-gold h-7 px-2 text-[11px]">Excel</button>
+                <button type="button" onClick={() => exportDatasetFromSupabase(ds.key, 'csv', { hotelName: settings.hotelName })} className="btn-secondary h-7 px-2 text-[11px]">CSV</button>
+                <button type="button" onClick={() => exportDatasetFromSupabase(ds.key, 'pdf', { hotelName: settings.hotelName })} className="btn-primary h-7 px-2 text-[11px]">PDF</button>
               </div>
             </div>
           ))}

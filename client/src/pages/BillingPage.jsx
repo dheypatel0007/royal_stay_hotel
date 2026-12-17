@@ -20,7 +20,7 @@ export default function BillingPage() {
     try {
       const [invList, bkList] = await Promise.all([
         apiFetch(`/api/invoices?q=${encodeURIComponent(q)}`),
-        apiFetch('/api/bookings?status=Reserved,Checked-In,Checked-Out'),
+        apiFetch('/api/bookings?status=Checked-Out'),
       ]);
       setInvoices(invList);
       setBookings(bkList);
@@ -169,15 +169,14 @@ export default function BillingPage() {
           ) : (
             <div className="space-y-3">
               <div className="no-print flex flex-wrap items-center justify-end gap-2">
-                <a
-                  href={authUrl(`/api/invoices/${selectedInvoice._id}/pdf`)}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => window.print()}
                   className="btn-royal py-2 text-xs"
                 >
                   <Download className="w-4 h-4" />
-                  Download / Open PDF
-                </a>
+                  Save PDF / Print
+                </button>
                 <button onClick={() => window.print()} className="btn-outline py-2 text-xs">
                   <Printer className="w-4 h-4" />
                   Print Invoice
@@ -261,6 +260,16 @@ export default function BillingPage() {
                             <td className="px-4 py-2.5 text-right font-bold">{formatMoney(s.total, settings.currencySymbol)}</td>
                           </tr>
                         ))}
+                        {(selectedInvoice.creditNotes || []).map((note) => (
+                          <tr key={note.id} className="text-rose-700">
+                            <td className="px-4 py-2.5">
+                              Credit note {note.creditNoteNumber}: {note.reason}
+                            </td>
+                            <td className="px-4 py-2.5 text-right">Credit</td>
+                            <td className="px-4 py-2.5 text-right">-</td>
+                            <td className="px-4 py-2.5 text-right font-bold">- {formatMoney(note.amount, settings.currencySymbol)}</td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -295,8 +304,18 @@ export default function BillingPage() {
                         </div>
                       )}
                       <div className="flex justify-between px-3 py-2 rounded-lg bg-royal-800 text-gold-400 font-black text-base">
-                        <span>Grand Total:</span>
+                        <span>Original Invoice Total:</span>
                         <span>{formatMoney(selectedInvoice.grandTotal, settings.currencySymbol)}</span>
+                      </div>
+                      {selectedInvoice.creditTotal > 0 && (
+                        <div className="flex justify-between text-rose-700 font-bold">
+                          <span>Credit Notes:</span>
+                          <span>- {formatMoney(selectedInvoice.creditTotal, settings.currencySymbol)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between font-bold">
+                        <span>Adjusted Total:</span>
+                        <span>{formatMoney(selectedInvoice.adjustedGrandTotal, settings.currencySymbol)}</span>
                       </div>
                       <div className="flex justify-between text-xs pt-1">
                         <span>Advance Paid:</span>

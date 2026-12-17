@@ -13,3 +13,13 @@ server/private_vault/
 *.enc
 *.rshbak*
 *.log
+*.zip
+client/.env.*
+!client/.env.example
+!client/.env.development.example
+customer-website/.env.*
+!customer-website/.env.example
+!customer-website/.env.development.example
+migration/mongodb-export/
+migration/verification-reports/*.local.*
+supabase/.temp/

@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, FileDown, FileSpreadsheet, Printer, Eye, X, Receipt } from 'lucide-react';
-import { apiFetch, authUrl, formatDateTime, formatMoney } from '../lib/api';
+import { apiFetch, formatDateTime, formatMoney } from '../lib/api';
+import { exportReceptionRegister } from '../lib/supabaseExportService';
 import { useAuth } from '../context/AuthContext';
 import SearchBar from '../components/SearchBar';
 import { PaginationBar, SortHeader, useTableState } from '../components/Pagination';
@@ -18,7 +19,7 @@ const REGISTER_RANGES = [
 ];
 
 export default function ReceptionRegisterPage() {
-  const { settings, showToast } = useAuth();
+  const { settings, realtimeTick, showToast } = useAuth();
   const navigate = useNavigate();
 
   const [range, setRange] = useState('all');
@@ -56,7 +57,7 @@ export default function ReceptionRegisterPage() {
 
   useEffect(() => {
     loadRegister();
-  }, [loadRegister]);
+  }, [loadRegister, realtimeTick]);
 
   async function openBookingDetail(row) {
     try {
@@ -89,12 +90,12 @@ export default function ReceptionRegisterPage() {
           <button type="button" onClick={() => window.print()} className="btn-secondary h-9 px-3 text-xs">
             <Printer className="w-4 h-4" /> Print Register
           </button>
-          <a href={authUrl(`/api/reports/reception-register/pdf?${queryStr}`)} target="_blank" rel="noreferrer" className="btn-primary h-9 px-3 text-xs">
+          <button type="button" onClick={() => exportReceptionRegister(queryStr, 'pdf', settings.hotelName)} className="btn-primary h-9 px-3 text-xs">
             <FileDown className="w-4 h-4" /> Export PDF
-          </a>
-          <a href={authUrl(`/api/reports/reception-register/excel?${queryStr}`)} target="_blank" rel="noreferrer" className="btn-gold h-9 px-3 text-xs">
-            <FileSpreadsheet className="w-4 h-4" /> Export Excel (.xlsx)
-          </a>
+          </button>
+          <button type="button" onClick={() => exportReceptionRegister(queryStr, 'excel', settings.hotelName)} className="btn-gold h-9 px-3 text-xs">
+            <FileSpreadsheet className="w-4 h-4" /> Export Excel (.xls)
+          </button>
         </div>
       </div>
 
@@ -130,9 +131,12 @@ export default function ReceptionRegisterPage() {
             <label className="label-text">Booking Status</label>
             <select className="input-field" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All Statuses</option>
+              <option value="Pending">Pending (Online)</option>
               <option value="Reserved">Reserved</option>
               <option value="Checked-In">Checked-In</option>
               <option value="Checked-Out">Checked-Out</option>
+              <option value="Cancellation Requested">Cancellation Requested</option>
+              <option value="Rejected">Rejected</option>
               <option value="Cancelled">Cancelled</option>
             </select>
           </div>
@@ -198,13 +202,26 @@ export default function ReceptionRegisterPage() {
                   <tr key={r.bookingId} className="hover:bg-slate-50">
                     <td className="px-3 py-2.5 font-bold">{r.serialNumber}</td>
                     <td className="px-3 py-2.5 font-bold text-royal-800 whitespace-nowrap">
-                      <div>{r.bookingCode}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span>{r.bookingCode}</span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            r.bookingSource === 'Online'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {r.bookingSource === 'Online' ? 'Online' : r.bookingType === 'Walk-In' ? 'Walk-In' : 'Desk'}
+                        </span>
+                      </div>
                       {r.invoiceNumber !== '-' && <div className="text-[10px] text-slate-500 font-normal">{r.invoiceNumber}</div>}
                     </td>
                     <td className="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">{r.customerName}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{r.mobile}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{r.idProofType}</td>
-                    <td className="px-3 py-2.5 font-bold text-royal-800 whitespace-nowrap">Room {r.roomNumber}</td>
+                    <td className="px-3 py-2.5 font-bold text-royal-800 whitespace-nowrap">
+                      {r.roomNumber && r.roomNumber !== '-' ? `Room ${r.roomNumber}` : 'Unassigned'} ({r.acType || 'AC'})
+                    </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{r.checkInDateStr}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{r.checkInTimeStr}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap">{r.expectedCheckOutStr}</td>
