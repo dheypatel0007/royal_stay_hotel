@@ -112,7 +112,7 @@ export default function DailyCashReportPage() {
       </div>
 
       {/* 8 Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="card-premium p-4 border-l-4 border-l-slate-700">
           <div className="text-xs font-bold uppercase text-slate-500">Opening Cash Balance</div>
           <div className="text-xl font-black mt-1">{formatMoney(reg.openingCashBalance, settings.currencySymbol)}</div>
@@ -184,7 +184,7 @@ export default function DailyCashReportPage() {
               value={expTitle}
               onChange={(e) => setExpTitle(e.target.value)}
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="number"
                 min="1"

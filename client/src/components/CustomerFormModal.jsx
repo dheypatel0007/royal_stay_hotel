@@ -314,7 +314,7 @@ export default function CustomerFormModal({ initialData = null, allowOptionalBoo
                   placeholder="Enter city"
                 />
               </FormField>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label="State" required error={fieldErrors.state}>
                   <input
                     className={`input-field ${fieldErrors.state ? 'input-error' : ''}`}

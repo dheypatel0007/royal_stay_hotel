@@ -309,7 +309,7 @@ export default function ReceptionRegisterPage() {
 
               <div>
                 <h3 className="font-bold text-royal-800 uppercase mb-2">Payment History ({bookingDetail.transactions?.length || 0})</h3>
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <div className="border border-slate-200 rounded-lg overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead className="table-header">
                       <tr>

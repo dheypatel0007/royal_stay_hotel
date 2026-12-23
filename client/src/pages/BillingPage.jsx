@@ -233,7 +233,7 @@ export default function BillingPage() {
                     </div>
                   </div>
 
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="border border-slate-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="bg-royal-800 text-white text-xs uppercase">
                         <tr>

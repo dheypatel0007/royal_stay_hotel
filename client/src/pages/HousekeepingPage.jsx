@@ -136,7 +136,7 @@ export default function HousekeepingPage() {
               onChange={(e) => setNoteInputs((p) => ({ ...p, [room._id]: e.target.value }))}
             />
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2">
               <button type="button" onClick={() => updateStatus(room, 'Clean')} className="btn-success h-8 px-2 text-xs">
                 Mark Clean
               </button>

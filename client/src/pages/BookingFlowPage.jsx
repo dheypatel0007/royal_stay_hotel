@@ -287,7 +287,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               <div>
                 <label className="label-text">{isWalkIn ? 'Check-In Date (IST)' : 'Check-In Date (IST)'}</label>
                 <input
@@ -354,7 +354,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="label-text">Adults</label>
                 <input type="number" min="1" className="input-field" value={adults} onChange={(e) => setAdults(e.target.value)} />
@@ -441,7 +441,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label-text">Room Rate / Night</label>
                 <input
@@ -491,7 +491,7 @@ export default function BookingFlowPage({ mode = 'Reservation' }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="label-text">Advance Collected</label>
                 <input

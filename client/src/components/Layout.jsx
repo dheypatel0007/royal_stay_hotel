@@ -221,12 +221,12 @@ export default function Layout({ children }) {
       {/* Main Content Area — Single Clean Independent Scroll Container on Desktop, Natural Scroll on Mobile */}
       <div className="flex-1 flex flex-col min-w-0 lg:h-full">
         <header className="no-print h-14 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 sticky top-0 z-30">
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-2 rounded-lg border border-slate-200 text-royal-800 hover:bg-slate-50"
+              className="lg:hidden shrink-0 p-2 rounded-lg border border-slate-200 text-royal-800 hover:bg-slate-50"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -234,12 +234,12 @@ export default function Layout({ children }) {
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               aria-label="Toggle sidebar"
-              className="hidden lg:inline-flex p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-royal-800 hover:bg-slate-50 transition-colors"
+              className="hidden lg:inline-flex shrink-0 p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-royal-800 hover:bg-slate-50 transition-colors"
             >
               {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
             </button>
 
-            <span className="text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-full bg-royal-50 text-royal-800 border border-royal-100 whitespace-nowrap">
+            <span className="text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-full bg-royal-50 text-royal-800 border border-royal-100 truncate max-w-[165px] sm:max-w-none">
               {formatDateDDMMYYYY(nowTick)} &bull; {formatTime12h(nowTick)} IST
             </span>
           </div>
@@ -286,7 +286,7 @@ export default function Layout({ children }) {
         )}
 
         <main className="flex-1 lg:overflow-y-auto p-3.5 sm:p-5 bg-[#F4F6F9]">
-          <div className="w-full">{children}</div>
+          <div className="w-full min-w-0">{children}</div>
         </main>
       </div>
 

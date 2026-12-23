@@ -244,7 +244,7 @@ export default function CustomersPage() {
 
               <div>
                 <h3 className="font-extrabold text-royal-800 text-sm mb-2">Previous & Active Booking History ({selectedDetail.bookings?.length || 0})</h3>
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead className="table-header">
                       <tr>

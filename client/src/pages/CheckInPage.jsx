@@ -150,7 +150,7 @@ export default function CheckInPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                     <div>
                       <span className="text-slate-500">Check-In (IST):</span>
                       <div className="font-bold text-slate-800">
@@ -228,14 +228,14 @@ export default function CheckInPage() {
       )}
 
       {editingSchedule && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between px-5 py-4 bg-royal-800 text-white rounded-t-2xl">
               <h3 className="font-bold">Admin Schedule Correction ({editingSchedule.bookingCode})</h3>
               <button onClick={() => setEditingSchedule(null)}><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSaveSchedule} className="p-5 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveSchedule} className="p-4 sm:p-5 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Check-In Date (IST)</label>
                   <input type="date" className="input-field" required value={editingSchedule.checkInDate} onChange={(e) => setEditingSchedule({ ...editingSchedule, checkInDate: e.target.value })} />

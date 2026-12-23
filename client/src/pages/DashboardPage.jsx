@@ -232,7 +232,7 @@ export default function DashboardPage() {
       )}
 
       {/* 10 Compact KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
         {kpiCards.map((k) => {
           const Icon = k.icon;
           return (
@@ -295,7 +295,7 @@ export default function DashboardPage() {
             </h2>
             <span className="text-[11px] text-slate-500">Click available room for Walk-In</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
             {rooms.map((room) => (
               <button
                 key={room._id}

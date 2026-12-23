@@ -3,14 +3,58 @@
 @tailwind utilities;
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
   html {
     scroll-behavior: smooth;
-    overflow-x: hidden;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
     @apply bg-cream-50 font-sans text-slate-900 antialiased;
-    overflow-x: hidden;
+    max-width: 100%;
+    min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  svg,
+  iframe {
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+  }
+
+  h1 {
+    font-size: clamp(1.85rem, 4vw + 0.75rem, 3.75rem);
+  }
+
+  h2 {
+    font-size: clamp(1.45rem, 2.5vw + 0.75rem, 2.5rem);
   }
 
   :focus-visible {

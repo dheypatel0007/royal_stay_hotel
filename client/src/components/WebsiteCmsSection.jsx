@@ -228,15 +228,15 @@ export default function WebsiteCmsSection() {
         <div className="space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-royal-800">Room Option Photos</h3>
           <form onSubmit={handleUploadRoomPhoto} className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select className="input-field h-9 text-xs" value={roomImgForm.roomTypeId} onChange={(e) => setRoomImgForm({ ...roomImgForm, roomTypeId: e.target.value })}>
                 {roomTypes.map((rt) => <option key={rt.id} value={rt.id}>{rt.name}</option>)}
               </select>
               <input className="input-field h-9 text-xs" placeholder="Photo caption" value={roomImgForm.title} onChange={(e) => setRoomImgForm({ ...roomImgForm, title: e.target.value })} />
             </div>
-            <div className="flex items-center gap-2">
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs flex-1" required onChange={(e) => setRoomImgForm({ ...roomImgForm, file: e.target.files?.[0] || null })} />
-              <button type="submit" disabled={!online || !roomTypes.length} className="btn-gold h-9 px-3 text-xs disabled:opacity-50"><Upload className="w-3.5 h-3.5" /> Upload Room Photo</button>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs flex-1 min-w-0" required onChange={(e) => setRoomImgForm({ ...roomImgForm, file: e.target.files?.[0] || null })} />
+              <button type="submit" disabled={!online || !roomTypes.length} className="btn-gold h-9 px-3 text-xs disabled:opacity-50 justify-center sm:w-auto w-full"><Upload className="w-3.5 h-3.5" /> Upload Room Photo</button>
             </div>
           </form>
           <div className="space-y-1.5 max-h-36 overflow-y-auto">
@@ -253,14 +253,14 @@ export default function WebsiteCmsSection() {
 
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-royal-800 pt-2">Hotel Gallery ({gallery.length})</h3>
           <form onSubmit={handleUploadGallery} className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input className="input-field h-9 text-xs" placeholder="Photo title" value={galForm.title} onChange={(e) => setGalForm({ ...galForm, title: e.target.value })} required />
               <input className="input-field h-9 text-xs" placeholder="Section (Lobby, Rooms, Exterior)" value={galForm.category} onChange={(e) => setGalForm({ ...galForm, category: e.target.value })} />
             </div>
             <input className="input-field h-9 text-xs" placeholder="Caption (optional)" value={galForm.caption} onChange={(e) => setGalForm({ ...galForm, caption: e.target.value })} />
-            <div className="flex items-center gap-2">
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs flex-1" required onChange={(e) => setGalForm({ ...galForm, file: e.target.files?.[0] || null })} />
-              <button type="submit" disabled={!online} className="btn-primary h-9 px-3 text-xs disabled:opacity-50"><Upload className="w-3.5 h-3.5" /> Add Gallery Photo</button>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs flex-1 min-w-0" required onChange={(e) => setGalForm({ ...galForm, file: e.target.files?.[0] || null })} />
+              <button type="submit" disabled={!online} className="btn-primary h-9 px-3 text-xs disabled:opacity-50 justify-center sm:w-auto w-full"><Upload className="w-3.5 h-3.5" /> Add Gallery Photo</button>
             </div>
           </form>
           <div className="space-y-1.5">
@@ -278,14 +278,14 @@ export default function WebsiteCmsSection() {
         {/* Maintenance Date Blocks */}
         <div className="space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-royal-800">Room Maintenance Blocks ({roomBlocks.length})</h3>
-          <form onSubmit={handleAddBlock} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <form onSubmit={handleAddBlock} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             <select className="input-field h-9 text-xs" value={blockForm.roomId} onChange={(e) => setBlockForm({ ...blockForm, roomId: e.target.value })}>
               {rooms.map((r) => <option key={r.id} value={r.id}>Room {r.room_number}</option>)}
             </select>
             <input type="date" className="input-field h-9 text-xs" value={blockForm.blockStart} onChange={(e) => setBlockForm({ ...blockForm, blockStart: e.target.value })} required />
             <input type="date" className="input-field h-9 text-xs" value={blockForm.blockEnd} onChange={(e) => setBlockForm({ ...blockForm, blockEnd: e.target.value })} required />
             <input className="input-field h-9 text-xs" placeholder="Reason" value={blockForm.reason} onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} />
-            <button type="submit" className="btn-danger h-8 px-3 text-xs col-span-2 sm:col-span-4 justify-center">Block Room Dates From Sale</button>
+            <button type="submit" className="btn-danger h-9 px-3 text-xs sm:col-span-2 lg:col-span-4 justify-center">Block Room Dates From Sale</button>
           </form>
           <div className="space-y-1 max-h-32 overflow-y-auto text-xs">
             {roomBlocks.map((b) => (
@@ -301,16 +301,16 @@ export default function WebsiteCmsSection() {
         <div className="space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-royal-800">Guest Reviews ({reviews.length})</h3>
           <form onSubmit={handleAddReview} className="space-y-2">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input className="input-field h-9 text-xs" placeholder="Guest Name" value={revForm.guestName} onChange={(e) => setRevForm({ ...revForm, guestName: e.target.value })} required />
               <input className="input-field h-9 text-xs" placeholder="Stay Type" value={revForm.stayType} onChange={(e) => setRevForm({ ...revForm, stayType: e.target.value })} />
               <select className="input-field h-9 text-xs" value={revForm.rating} onChange={(e) => setRevForm({ ...revForm, rating: Number(e.target.value) })}>
                 {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} Stars</option>)}
               </select>
             </div>
-            <div className="flex gap-2">
-              <input className="input-field h-9 text-xs flex-1" placeholder="Guest review comment..." value={revForm.comment} onChange={(e) => setRevForm({ ...revForm, comment: e.target.value })} required />
-              <button type="submit" disabled={!online} className="btn-primary h-9 px-3 text-xs disabled:opacity-50"><Star className="w-3.5 h-3.5" /> Save Review</button>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input className="input-field h-9 text-xs flex-1 min-w-0" placeholder="Guest review comment..." value={revForm.comment} onChange={(e) => setRevForm({ ...revForm, comment: e.target.value })} required />
+              <button type="submit" disabled={!online} className="btn-primary h-9 px-3 text-xs disabled:opacity-50 justify-center sm:w-auto w-full"><Star className="w-3.5 h-3.5" /> Save Review</button>
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-600">
               <input type="checkbox" checked={revForm.isPublished} onChange={(e) => setRevForm({ ...revForm, isPublished: e.target.checked })} />

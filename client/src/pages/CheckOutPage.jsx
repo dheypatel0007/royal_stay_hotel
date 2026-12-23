@@ -290,7 +290,7 @@ export default function CheckOutPage() {
                   </form>
 
                   {(detail.services || []).length > 0 && (
-                    <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="border border-slate-200 rounded-lg overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead className="bg-slate-100 text-slate-600 font-bold">
                           <tr>
@@ -369,9 +369,9 @@ export default function CheckOutPage() {
                   </div>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   <h3 className="text-sm font-extrabold text-royal-800 uppercase tracking-wide">Collect Final Payment</h3>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="label-text">Amount Collecting Now</label>
                       <input

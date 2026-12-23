@@ -275,14 +275,14 @@ export function QuickPaymentModal({ onClose, onSuccess }) {
               </div>
 
               {selectedBooking && (
-                <div className="p-3 rounded-lg bg-royal-50 text-xs text-royal-800 flex justify-between font-semibold">
+                <div className="p-3 rounded-lg bg-royal-50 text-xs text-royal-800 flex flex-wrap gap-2 justify-between font-semibold">
                   <span>Total: {formatMoney(selectedBooking.totalAmount, settings.currencySymbol)}</span>
                   <span>Paid: {formatMoney(selectedBooking.paidAmount, settings.currencySymbol)}</span>
                   <span className="text-red-700">Due: {formatMoney(selectedBooking.remainingAmount, settings.currencySymbol)}</span>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Amount ({settings.currencySymbol}) *</label>
                   <input type="number" min="1" step="0.01" required className="input-field font-bold" value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -298,7 +298,7 @@ export function QuickPaymentModal({ onClose, onSuccess }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Payment Method *</label>
                   <select className="input-field" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>

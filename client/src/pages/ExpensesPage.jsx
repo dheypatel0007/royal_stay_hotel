@@ -556,7 +556,7 @@ export default function ExpensesPage() {
 
       {(dashboard || !loading) && tab === 'dashboard' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
             <div className="card-premium p-4">
               <div className="text-xs font-semibold text-slate-500">Today&apos;s Expenses</div>
               <div className="text-xl sm:text-2xl font-extrabold text-royal-800 mt-1">{formatMoney(k.todaysExpenses, sym)}</div>
@@ -633,7 +633,7 @@ export default function ExpensesPage() {
       {/* TAB 2: MONTHLY EXPENSE REPORT */}
       {tab === 'monthly' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="card-premium p-4">
               <div className="text-xs text-slate-500 font-semibold">Total Monthly Expenses</div>
               <div className="text-2xl font-extrabold text-royal-800 mt-1">{formatMoney(monthSummary.totalMonthlyExpenses, sym)}</div>
@@ -1114,18 +1114,18 @@ export default function ExpensesPage() {
 
       {/* NEW RECURRING RULE MODAL */}
       {showRecurringModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-slate-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between px-5 py-4 bg-royal-800 text-white">
               <h3 className="font-bold">New Recurring Monthly Expense Rule</h3>
               <button type="button" onClick={() => setShowRecurringModal(false)}><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleCreateRecurring} className="p-5 space-y-3.5">
+            <form onSubmit={handleCreateRecurring} className="p-4 sm:p-5 space-y-3.5">
               <div>
                 <label className="label-text">Title *</label>
                 <input required className="input-field" value={recForm.title} onChange={(e) => setRecForm({ ...recForm, title: e.target.value })} placeholder="e.g. Monthly Broadband Bill" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Category *</label>
                   <select className="input-field" value={recForm.category} onChange={(e) => setRecForm({ ...recForm, category: e.target.value })}>

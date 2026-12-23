@@ -388,14 +388,14 @@ export default function RoomsPage() {
 
       {/* Admin Edit Room Modal */}
       {editingRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between px-5 py-4 bg-royal-800 text-white">
               <h3 className="font-bold">Configure Room {editingRoom.roomNumber} (Standard Room)</h3>
               <button onClick={() => setEditingRoom(null)}><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSaveEditRoom} className="p-5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleSaveEditRoom} className="p-4 sm:p-5 space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Room Option *</label>
                   <select
@@ -437,7 +437,7 @@ export default function RoomsPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label-text">Room Status</label>
                   <select

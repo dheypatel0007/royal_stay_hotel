@@ -56,7 +56,7 @@ export default function HomePage() {
   const location = [hotel.city, hotel.state].filter(Boolean).join(', ');
 
   return (
-    <div className="overflow-hidden">
+    <div className="w-full min-w-0">
       {siteError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:px-6">
           <span>Some hotel information could not be loaded. Please try again or contact the hotel directly.</span>
@@ -80,7 +80,7 @@ export default function HomePage() {
                 <Sparkles className="h-4 w-4 shrink-0" />
                 {location || 'A more considered stay'}
               </div>
-              <h1 className="font-display text-4xl font-medium leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl xl:text-8xl">
+              <h1 className="font-display text-[clamp(2.15rem,5vw+0.5rem,5.5rem)] font-medium leading-[1.02] tracking-tight text-white">
                 {hotel.hotel_name || 'ROYAL STAY HOTEL'}
               </h1>
               <p className="mt-4 sm:mt-6 max-w-xl font-display text-xl italic leading-snug text-gold-200 sm:text-3xl">
