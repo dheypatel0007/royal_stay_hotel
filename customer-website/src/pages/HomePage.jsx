@@ -63,56 +63,58 @@ export default function HomePage() {
           <button type="button" onClick={refreshSite} className="font-semibold underline underline-offset-2">Retry</button>
         </div>
       )}
-      <section className="relative isolate flex min-h-[680px] items-center bg-navy-950 text-white sm:min-h-[740px]">
-        <img
-          src={hotel.hero_image_path || lobbyHeroImg}
-          alt={`${hotel.hotel_name || 'ROYAL STAY HOTEL'} lobby`}
-          fetchpriority="high"
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
-        />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,19,38,0.88)_0%,rgba(8,19,38,0.66)_48%,rgba(8,19,38,0.24)_100%)]" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950/70 via-transparent to-navy-950/20" />
+      <section className="relative isolate bg-navy-950 text-white">
+        <div className="relative flex min-h-[500px] sm:min-h-[580px] lg:min-h-[680px] items-center">
+          <img
+            src={hotel.hero_image_path || lobbyHeroImg}
+            alt={`${hotel.hotel_name || 'ROYAL STAY HOTEL'} lobby`}
+            fetchpriority="high"
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          />
+          <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(8,19,38,0.88)_0%,rgba(8,19,38,0.66)_48%,rgba(8,19,38,0.24)_100%)]" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950/75 via-transparent to-navy-950/20" />
 
-        <div className="mx-auto w-full max-w-7xl px-4 pb-36 pt-24 sm:px-6 sm:pb-40 lg:px-8">
-          <div className="max-w-3xl animate-rise">
-            <div className="mb-6 inline-flex items-center gap-2 border-b border-gold-400/70 pb-2 text-[10px] font-bold uppercase tracking-[0.27em] text-gold-300 sm:text-xs">
-              <Sparkles className="h-4 w-4" />
-              {location || 'A more considered stay'}
-            </div>
-            <h1 className="font-display text-5xl font-medium leading-[0.98] tracking-tight text-white sm:text-6xl lg:text-8xl">
-              {hotel.hotel_name || 'ROYAL STAY HOTEL'}
-            </h1>
-            <p className="mt-6 max-w-xl font-display text-2xl italic leading-snug text-gold-200 sm:text-3xl">
-              {hotel.tagline || 'Your Comfort, Our Royal Hospitality.'}
-            </p>
-            {hotel.about_summary && (
-              <p className="mt-5 max-w-xl text-sm leading-7 text-white/80 sm:text-base">
-                {hotel.about_summary}
+          <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:pb-40 lg:pt-24">
+            <div className="max-w-3xl animate-rise">
+              <div className="mb-4 sm:mb-6 inline-flex items-center gap-2 border-b border-gold-400/70 pb-2 text-[10px] font-bold uppercase tracking-[0.22em] sm:tracking-[0.27em] text-gold-300 sm:text-xs">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                {location || 'A more considered stay'}
+              </div>
+              <h1 className="font-display text-4xl font-medium leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl xl:text-8xl">
+                {hotel.hotel_name || 'ROYAL STAY HOTEL'}
+              </h1>
+              <p className="mt-4 sm:mt-6 max-w-xl font-display text-xl italic leading-snug text-gold-200 sm:text-3xl">
+                {hotel.tagline || 'Your Comfort, Our Royal Hospitality.'}
               </p>
-            )}
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Link to="/rooms" className="btn-gold group min-h-12 rounded-none px-6 uppercase tracking-[0.12em]">
-                Discover your stay
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Link>
-              {hotel.contact && (
-                <a
-                  href={`tel:${hotel.contact.replace(/[^\d+]/g, '')}`}
-                  className="inline-flex min-h-12 items-center gap-2 border border-white/40 px-5 text-sm font-medium text-white transition-colors hover:border-gold-300 hover:text-gold-200"
-                >
-                  Speak with our team
-                </a>
+              {hotel.about_summary && (
+                <p className="mt-4 sm:mt-5 max-w-xl text-sm leading-7 text-white/80 sm:text-base">
+                  {hotel.about_summary}
+                </p>
               )}
+              <div className="mt-7 sm:mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
+                <Link to="/rooms" className="btn-gold group min-h-12 w-full sm:w-auto rounded-none px-6 uppercase tracking-[0.12em]">
+                  Discover your stay
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </Link>
+                {hotel.contact && (
+                  <a
+                    href={`tel:${hotel.contact.replace(/[^\d+]/g, '')}`}
+                    className="inline-flex min-h-12 w-full sm:w-auto justify-center items-center gap-2 border border-white/40 px-5 text-sm font-medium text-white transition-colors hover:border-gold-300 hover:text-gold-200"
+                  >
+                    Speak with our team
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 z-20 translate-y-1/2 px-4 sm:px-6 lg:px-8">
+        <div className="relative z-20 bg-cream-50 px-4 pb-2 pt-0 sm:px-6 lg:bg-transparent lg:px-8 lg:pb-0 lg:absolute lg:inset-x-0 lg:bottom-0 lg:translate-y-1/2">
           <form
             onSubmit={handleSearch}
-            className="mx-auto grid max-w-7xl grid-cols-1 gap-3 border border-gold-500/30 bg-white p-4 text-slate-900 shadow-2xl sm:grid-cols-2 sm:p-5 lg:grid-cols-[1.15fr_1.15fr_0.9fr_0.9fr_auto] lg:items-end lg:gap-4 lg:p-6"
+            className="mx-auto -mt-8 grid max-w-7xl grid-cols-1 gap-3 border border-gold-500/30 bg-white p-4 text-slate-900 shadow-2xl sm:grid-cols-2 sm:p-5 lg:mt-0 lg:grid-cols-[1.15fr_1.15fr_0.9fr_0.9fr_auto] lg:items-end lg:gap-4 lg:p-6"
           >
-            <div>
+            <div className="min-w-0">
               <label htmlFor="home-checkin" className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-navy-900">
                 <CalendarDays className="h-4 w-4 text-gold-600" /> Check in
               </label>
@@ -130,7 +132,7 @@ export default function HomePage() {
                 required
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="home-checkout" className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-navy-900">
                 <CalendarDays className="h-4 w-4 text-gold-600" /> Check out
               </label>
@@ -144,7 +146,7 @@ export default function HomePage() {
                 required
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="home-adults" className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-navy-900">
                 <Users className="h-4 w-4 text-gold-600" /> Adults
               </label>
@@ -152,7 +154,7 @@ export default function HomePage() {
                 {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count} {count === 1 ? 'adult' : 'adults'}</option>)}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="home-children" className="mb-2 block text-[10px] font-bold uppercase tracking-[0.16em] text-navy-900">
                 Children
               </label>
@@ -160,12 +162,12 @@ export default function HomePage() {
                 {[0, 1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? 'child' : 'children'}</option>)}
               </select>
             </div>
-            <button type="submit" disabled={!bookingEnabled} className="btn-navy min-h-[42px] rounded-none px-6 uppercase tracking-[0.1em] disabled:cursor-not-allowed">
+            <button type="submit" disabled={!bookingEnabled} className="btn-navy min-h-[44px] w-full sm:col-span-2 lg:col-span-1 lg:w-auto rounded-none px-6 uppercase tracking-[0.1em] disabled:cursor-not-allowed">
               {loadingSite ? 'Loading hotel details...' : bookingEnabled ? 'Find a room' : 'Booking unavailable'}
               {bookingEnabled && <ArrowRight className="h-4 w-4" />}
             </button>
             {!loadingSite && !bookingEnabled && (
-              <p className="lg:col-span-5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2">
+              <p className="sm:col-span-2 lg:col-span-5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2">
                 {siteError
                   ? `Online booking check failed: ${siteError}`
                   : 'Online reservations are currently paused by Hotel Administration in Settings.'}
@@ -175,7 +177,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="bg-cream-50 px-4 pb-16 pt-44 sm:px-6 sm:pb-20 sm:pt-48 lg:px-8">
+      <section className="bg-cream-50 px-4 pb-16 pt-12 sm:px-6 sm:pb-20 sm:pt-14 lg:px-8 lg:pt-36">
         <div className="mx-auto max-w-7xl space-y-9">
           <SectionHeading
             eyebrow="A place to settle in"
@@ -307,9 +309,9 @@ export default function HomePage() {
               Check your dates or get in touch with our team for help planning your visit.
             </p>
           </div>
-          <div className="relative mt-7 flex flex-wrap gap-3 lg:mt-0 lg:justify-end">
-            {bookingEnabled && <Link to="/book" className="btn-gold min-h-12 rounded-none px-6 uppercase tracking-[0.1em]">Book your stay <ArrowRight className="h-4 w-4" /></Link>}
-            <Link to="/contact" className="inline-flex min-h-12 items-center border border-white/30 px-5 text-sm font-semibold text-white transition-colors hover:border-gold-300 hover:text-gold-200">
+          <div className="relative mt-7 flex flex-col sm:flex-row flex-wrap gap-3 lg:mt-0 lg:justify-end">
+            {bookingEnabled && <Link to="/book" className="btn-gold min-h-12 w-full sm:w-auto rounded-none px-6 uppercase tracking-[0.1em]">Book your stay <ArrowRight className="h-4 w-4" /></Link>}
+            <Link to="/contact" className="inline-flex min-h-12 w-full sm:w-auto justify-center items-center border border-white/30 px-5 text-sm font-semibold text-white transition-colors hover:border-gold-300 hover:text-gold-200">
               <MapPin className="mr-2 h-4 w-4 text-gold-300" /> Contact &amp; directions
             </Link>
           </div>

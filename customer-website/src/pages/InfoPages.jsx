@@ -12,7 +12,7 @@ export function AboutPage() {
         <h1 className="font-serif text-3xl sm:text-4xl font-bold text-navy-900 mt-1">About {hotel.hotel_name || 'ROYAL STAY HOTEL'}</h1>
         <p className="text-gold-600 italic mt-1">{hotel.tagline || 'Your Comfort, Our Royal Hospitality.'}</p>
       </div>
-      <div className="rounded-3xl overflow-hidden h-72 border border-slate-200 shadow">
+      <div className="rounded-3xl overflow-hidden h-52 sm:h-72 lg:h-80 border border-slate-200 shadow">
         <img src={hotel.hero_image_path || lobbyHeroImg} alt={hotel.hotel_name} className="w-full h-full object-cover" />
       </div>
       <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-4 text-sm text-slate-700 leading-relaxed">
@@ -114,11 +114,11 @@ export function ContactPage() {
           </div>
           <div className="flex items-start gap-3">
             <Mail className="w-5 h-5 text-gold-600 shrink-0 mt-0.5" />
-            <div><div className="font-bold text-navy-900">Email</div><div>{hotel.email || 'Configured in Hotel Admin Settings'}</div></div>
+            <div className="min-w-0"><div className="font-bold text-navy-900">Email</div><div className="break-all">{hotel.email || 'Configured in Hotel Admin Settings'}</div></div>
           </div>
           <div className="flex items-start gap-3">
             <MapPin className="w-5 h-5 text-gold-600 shrink-0 mt-0.5" />
-            <div><div className="font-bold text-navy-900">Address</div><div>{fullAddress || 'Configured in Hotel Admin Settings'}</div></div>
+            <div className="min-w-0"><div className="font-bold text-navy-900">Address</div><div className="break-words">{fullAddress || 'Configured in Hotel Admin Settings'}</div></div>
           </div>
           <div className="flex items-start gap-3">
             <Clock className="w-5 h-5 text-gold-600 shrink-0 mt-0.5" />
@@ -161,7 +161,7 @@ export function LocationPage() {
           <iframe
             title="Hotel Map"
             src={hotel.map_embed_url}
-            className="w-full h-80 rounded-2xl border border-slate-200"
+            className="w-full h-64 sm:h-80 lg:h-96 rounded-2xl border border-slate-200"
             loading="lazy"
           />
         )}

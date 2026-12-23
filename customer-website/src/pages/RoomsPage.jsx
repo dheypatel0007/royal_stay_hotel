@@ -48,9 +48,9 @@ export default function RoomsPage() {
       {/* Live Availability Filter */}
       <form
         onSubmit={(e) => { e.preventDefault(); runCheck(); }}
-        className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+        className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
       >
-        <div>
+        <div className="min-w-0">
           <label className="text-xs font-bold text-slate-600 flex items-center gap-1 mb-1">
             <Calendar className="w-3.5 h-3.5 text-gold-600" /> Check-In
           </label>
@@ -69,11 +69,11 @@ export default function RoomsPage() {
             className="input-luxury"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="text-xs font-bold text-slate-600 mb-1 block">Check-Out</label>
           <input type="date" min={addDaysIST(1, checkIn)} value={checkOut} onChange={(e) => { setCheckOut(e.target.value); setLiveOptions(null); setErrMsg(''); }} required className="input-luxury" />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="text-xs font-bold text-slate-600 flex items-center gap-1 mb-1">
             <Users className="w-3.5 h-3.5 text-gold-600" /> Adults
           </label>
@@ -81,7 +81,7 @@ export default function RoomsPage() {
             {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} Adult(s)</option>)}
           </select>
         </div>
-        <button type="submit" disabled={checking} className="btn-navy h-[42px]">
+        <button type="submit" disabled={checking} className="btn-navy w-full">
           {checking ? 'Checking...' : 'Update Availability'}
         </button>
       </form>
@@ -129,7 +129,7 @@ export default function RoomsPage() {
                     ))}
                   </div>
                 </div>
-                <div className="flex gap-2 pt-2">
+                <div className="flex flex-col sm:flex-row gap-2 pt-2">
                   <Link to={`/rooms/${code}`} className="btn-outline-navy flex-1 text-xs">View Details</Link>
                   <Link
                     to={bookingEnabled ? `/book?roomType=${code}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}` : '/contact'}

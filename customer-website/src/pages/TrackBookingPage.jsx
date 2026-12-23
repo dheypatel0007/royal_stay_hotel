@@ -116,16 +116,16 @@ export default function TrackBookingPage() {
         </p>
       </div>
 
-      <form onSubmit={lookupBooking} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-        <div>
+      <form onSubmit={lookupBooking} className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+        <div className="min-w-0">
           <label className="text-xs font-bold text-slate-700 block mb-1">Booking Reference</label>
           <input className="input-luxury font-mono uppercase" placeholder="e.g. BK-20261211-0001" value={bookingCode} onChange={(e) => setBookingCode(e.target.value)} required />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="text-xs font-bold text-slate-700 block mb-1">Registered Mobile or Email</label>
           <input className="input-luxury" placeholder="Mobile or Email" value={contact} onChange={(e) => setContact(e.target.value)} required />
         </div>
-        <button type="submit" disabled={loading} className="btn-navy h-[42px]">
+        <button type="submit" disabled={loading} className="btn-navy w-full">
           <Search className="w-4 h-4" /> {loading ? 'Verifying...' : 'Track Booking'}
         </button>
       </form>
@@ -146,9 +146,9 @@ export default function TrackBookingPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div><span className="text-slate-500 block">Room Type</span><b>{booking.room_type} ({booking.ac_type})</b></div>
-            <div><span className="text-slate-500 block">Assigned Room</span><b>{booking.room_number ? `Room ${booking.room_number}` : 'Pending Reception'}</b></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div className="break-words"><span className="text-slate-500 block">Room Type</span><b>{booking.room_type} ({booking.ac_type})</b></div>
+            <div className="break-words"><span className="text-slate-500 block">Assigned Room</span><b>{booking.room_number ? `Room ${booking.room_number}` : 'Pending Reception'}</b></div>
             <div><span className="text-slate-500 block">Check-In</span><b>{formatDateShort(booking.check_in_date)}</b></div>
             <div><span className="text-slate-500 block">Check-Out</span><b>{formatDateShort(booking.expected_check_out_date)}</b></div>
           </div>
@@ -186,9 +186,9 @@ export default function TrackBookingPage() {
           {['Pending', 'Approved', 'Reserved'].includes(booking.status) && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <label className="text-xs font-bold text-slate-700 block">Need to cancel?</label>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input className="input-luxury flex-1" placeholder="Optional cancellation reason" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
-                <button type="button" onClick={handleRequestCancel} disabled={cancelling} className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 inline-flex items-center gap-1.5">
+                <button type="button" onClick={handleRequestCancel} disabled={cancelling} className="min-h-[44px] w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 inline-flex items-center gap-1.5">
                   <XCircle className="w-4 h-4" /> {cancelling ? 'Sending...' : 'Request Cancellation'}
                 </button>
               </div>

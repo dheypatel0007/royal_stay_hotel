@@ -30,11 +30,11 @@ export default function RoomDetailsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-3">
-          <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-md h-80 sm:h-96 bg-navy-900">
+          <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-md h-64 sm:h-80 lg:h-96 bg-navy-900">
             <img src={room.images?.[0]?.url || lobbyHeroImg} alt={room.name} loading="lazy" className="w-full h-full object-cover" />
           </div>
           {room.images?.length > 1 && (
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
               {room.images.slice(1).map((img) => (
                 <img key={img.id} src={img.url} alt={img.title || room.name} loading="lazy" className="h-20 w-full object-cover rounded-xl border border-slate-200" />
               ))}
@@ -52,14 +52,14 @@ export default function RoomDetailsPage() {
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">{room.description}</p>
 
-          <div className="grid grid-cols-2 gap-3 text-xs bg-cream-50 p-4 rounded-2xl border border-cream-200">
-            <div className="flex items-center gap-2"><Users className="w-4 h-4 text-gold-600" /> Max {room.max_guests} Guests</div>
-            <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-gold-600" /> In {hotel.check_in_time} / Out {hotel.check_out_time}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-cream-50 p-4 rounded-2xl border border-cream-200">
+            <div className="flex items-center gap-2"><Users className="w-4 h-4 text-gold-600 shrink-0" /> Max {room.max_guests} Guests</div>
+            <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-gold-600 shrink-0" /> In {hotel.check_in_time} / Out {hotel.check_out_time}</div>
           </div>
 
           <div className="space-y-2">
             <div className="text-xs font-bold uppercase tracking-wider text-navy-900">Included Amenities</div>
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700">
               {(room.amenities || []).map((a) => (
                 <div key={a} className="flex items-center gap-1.5">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0" /> {a}

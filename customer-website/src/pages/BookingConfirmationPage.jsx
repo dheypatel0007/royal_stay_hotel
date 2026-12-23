@@ -32,25 +32,25 @@ export default function BookingConfirmationPage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-14">
-      <div className="bg-white rounded-3xl border border-gold-400/50 shadow-xl p-8 text-center space-y-6">
+      <div className="bg-white rounded-3xl border border-gold-400/50 shadow-xl p-5 sm:p-8 text-center space-y-6">
         <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
           <CheckCircle2 className="w-9 h-9" />
         </div>
         <div>
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-600">Booking Reference Generated</span>
-          <h1 className="font-serif text-3xl font-bold text-navy-900 mt-1">Request Received</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-navy-900 mt-1">Request Received</h1>
           <p className="text-sm text-slate-600 mt-2">
             Your request has been saved for review by {hotel.hotel_name || 'ROYAL STAY HOTEL'} Reception.
           </p>
         </div>
 
-        <div className="bg-cream-100 border border-cream-200 rounded-2xl p-5 space-y-2 text-sm">
+        <div className="bg-cream-100 border border-cream-200 rounded-2xl p-4 sm:p-5 space-y-2 text-sm">
           <div className="text-xs text-slate-500 uppercase tracking-wider">Booking Reference Code</div>
-          <div className="font-mono text-2xl font-black text-navy-900 tracking-wider">{confirmation.booking_code}</div>
+          <div className="font-mono text-xl sm:text-2xl font-black text-navy-900 tracking-wider break-all">{confirmation.booking_code}</div>
           {Array.isArray(confirmation.booking_codes) && confirmation.booking_codes.length > 1 && (
-            <div className="text-xs text-slate-600">All references: {confirmation.booking_codes.join(', ')}</div>
+            <div className="text-xs text-slate-600 break-words">All references: {confirmation.booking_codes.join(', ')}</div>
           )}
-          <div className="pt-2 flex justify-center gap-4 text-xs">
+          <div className="pt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
             <span>Room: <b>{confirmation.room_type_name}</b></span>
             <span>Nights: <b>{confirmation.nights}</b></span>
             <span>Total: <b>{formatMoney(confirmation.total_amount, hotel.currency_symbol)}</b></span>

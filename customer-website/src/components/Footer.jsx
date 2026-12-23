@@ -12,7 +12,7 @@ export default function Footer() {
 
   return (
     <footer className="bg-navy-950 text-slate-300 border-t border-gold-500/30 mt-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-8 text-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
         <div className="space-y-3">
           <div className="font-serif text-lg font-bold text-gold-400">{hotel.hotel_name || 'ROYAL STAY HOTEL'}</div>
           <p className="text-xs text-slate-400 italic">&ldquo;{hotel.tagline || 'Your Comfort, Our Royal Hospitality.'}&rdquo;</p>

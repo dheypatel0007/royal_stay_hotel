@@ -177,20 +177,20 @@ export function CustomerAccountPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm">
+        <div className="min-w-0">
           <div className="text-xs font-bold uppercase tracking-wider text-gold-600">Guest Account</div>
-          <h1 className="font-serif text-2xl font-bold text-navy-900">{customerUser?.user_metadata?.full_name || customerUser?.email}</h1>
-          <p className="text-xs text-slate-500">{customerUser?.email}</p>
+          <h1 className="font-serif text-2xl font-bold text-navy-900 truncate">{customerUser?.user_metadata?.full_name || customerUser?.email}</h1>
+          <p className="text-xs text-slate-500 break-all">{customerUser?.email}</p>
         </div>
-        <div className="flex gap-2">
-          <Link to={bookingEnabled ? '/book' : '/contact'} className="btn-gold text-xs">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Link to={bookingEnabled ? '/book' : '/contact'} className="btn-gold flex-1 sm:flex-none text-xs">
             <CalendarCheck2 className="w-4 h-4" /> {bookingEnabled ? 'New Booking' : 'Contact Front Desk'}
           </Link>
-          <button type="button" onClick={loadMyBookings} disabled={loading} className="btn-outline-navy text-xs" aria-label="Refresh booking history">
+          <button type="button" onClick={loadMyBookings} disabled={loading} className="btn-outline-navy flex-1 sm:flex-none text-xs" aria-label="Refresh booking history">
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </button>
-          <button type="button" onClick={signOutCustomer} className="btn-outline-navy text-xs"><LogOut className="w-4 h-4" /> Sign Out</button>
+          <button type="button" onClick={signOutCustomer} className="btn-outline-navy flex-1 sm:flex-none text-xs"><LogOut className="w-4 h-4" /> Sign Out</button>
         </div>
       </div>
 
@@ -212,17 +212,17 @@ export function CustomerAccountPage() {
         ) : (
           <div className="divide-y divide-slate-100">
             {bookings.map((b) => (
-              <div key={b.id} className="p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+              <div key={b.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-extrabold text-sm text-navy-900">{b.booking_code}</span>
                     <span className="px-2.5 py-0.5 rounded-full bg-cream-100 border border-cream-200 font-bold text-navy-900">{b.status}</span>
                   </div>
-                  <div className="text-slate-600">
+                  <div className="text-slate-600 break-words">
                     {b.room_type} ({b.ac_type}) {b.room_number ? `• Room ${b.room_number}` : ''} &bull; {formatDateShort(b.check_in_date)} &rarr; {formatDateShort(b.expected_check_out_date)}
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-4 w-full sm:w-auto">
                   <div className="text-right">
                     <div className="font-extrabold text-sm text-navy-900">{formatMoney(b.total_amount, hotel.currency_symbol)}</div>
                     <div className="text-slate-500">Status: {b.payment_status}</div>

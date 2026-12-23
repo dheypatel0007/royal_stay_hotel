@@ -201,12 +201,12 @@ export default function BookingPage() {
       )}
 
       {/* STEP 1 */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-5">
+      <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-5">
         <h2 className="font-serif text-xl font-bold text-navy-900 flex items-center gap-2">
-          <Calendar className="w-5 h-5 text-gold-600" /> Step 1: Select Dates &amp; Guests
+          <Calendar className="w-5 h-5 text-gold-600 shrink-0" /> Step 1: Select Dates &amp; Guests
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="min-w-0">
             <label className="text-xs font-bold text-slate-600 block mb-1">Check-In Date</label>
             <input
               type="date"
@@ -222,30 +222,30 @@ export default function BookingPage() {
               }}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="text-xs font-bold text-slate-600 block mb-1">Check-Out Date</label>
             <input type="date" min={addDaysIST(1, checkInDate)} className="input-luxury" value={checkOutDate} required onChange={(e) => { setCheckOutDate(e.target.value); invalidateAvailability(); }} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="text-xs font-bold text-slate-600 block mb-1">Adults</label>
             <select className="input-luxury" value={adults} onChange={(e) => { setAdults(Number(e.target.value)); invalidateAvailability(); }}>
               {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="text-xs font-bold text-slate-600 block mb-1">Children</label>
             <select className="input-luxury" value={children} onChange={(e) => { setChildren(Number(e.target.value)); invalidateAvailability(); }}>
               {[0, 1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
-          <div>
+          <div className="min-w-0 sm:col-span-2 md:col-span-1">
             <label className="text-xs font-bold text-slate-600 block mb-1">Rooms</label>
             <select className="input-luxury" value={roomsRequested} onChange={(e) => { setRoomsRequested(Number(e.target.value)); invalidateAvailability(); }}>
               {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} Room(s)</option>)}
             </select>
           </div>
         </div>
-        <button type="button" onClick={loadOptions} disabled={loadingOptions} className="btn-navy">
+        <button type="button" onClick={loadOptions} disabled={loadingOptions} className="btn-navy w-full sm:w-auto">
           {loadingOptions ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
           Check Live Availability <ArrowRight className="w-4 h-4" />
         </button>
@@ -253,7 +253,7 @@ export default function BookingPage() {
 
       {/* STEP 2 */}
       {options.length > 0 && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
           <h2 className="font-serif text-xl font-bold text-navy-900">Step 2: Choose Available Room Option</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {options.map((opt) => {
@@ -266,7 +266,7 @@ export default function BookingPage() {
                   type="button"
                   disabled={!enough}
                   onClick={() => { setSelectedRoomTypeId(opt.room_type_id); setStep(3); }}
-                  className={`flex w-full flex-col gap-4 p-4 text-left border-2 transition-all sm:flex-row sm:p-5 ${
+                  className={`flex w-full flex-col gap-4 rounded-2xl p-4 text-left border-2 transition-all sm:flex-row sm:p-5 ${
                     isSelected
                       ? 'border-gold-500 bg-cream-50 shadow-md'
                       : enough
@@ -274,7 +274,7 @@ export default function BookingPage() {
                       : 'border-slate-100 bg-slate-50 opacity-60 cursor-not-allowed'
                   }`}
                 >
-                  <div className="h-36 overflow-hidden bg-navy-900 sm:h-auto sm:w-40 sm:shrink-0">
+                  <div className="h-40 rounded-xl overflow-hidden bg-navy-900 sm:h-auto sm:min-h-[130px] sm:w-40 sm:shrink-0">
                     <img
                       src={opt.primary_image_url || lobbyHeroImg}
                       alt={opt.name}
@@ -314,7 +314,7 @@ export default function BookingPage() {
       {/* STEP 3 & 4 */}
       {selectedOption && (
         <form onSubmit={handleConfirmSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+          <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
             <h2 className="font-serif text-xl font-bold text-navy-900">Step 3: Guest Details</h2>
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">Full Name <span className="text-rose-600">*</span></label>
@@ -336,21 +336,21 @@ export default function BookingPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-navy-900 text-white rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="lg:col-span-5 lg:sticky lg:top-24 bg-navy-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
             <h3 className="font-serif text-xl font-bold text-gold-400">Booking Summary</h3>
             <div className="text-xs space-y-2 border-y border-white/15 py-3">
-              <div className="flex justify-between"><span>Accommodation</span><b>{selectedOption.name}</b></div>
-              <div className="flex justify-between"><span>Check-In ({hotel.check_in_time})</span><b>{checkInDate}</b></div>
-              <div className="flex justify-between"><span>Check-Out ({hotel.check_out_time})</span><b>{checkOutDate}</b></div>
-              <div className="flex justify-between"><span>Rooms / Nights</span><b>{roomsRequested} &times; {selectedOption.nights} night(s)</b></div>
-              <div className="flex justify-between"><span>Guests</span><b>{adults} Adults, {children} Children</b></div>
-              <div className="flex justify-between"><span>Room Charges</span><b>{formatMoney(Number(selectedOption.estimated_room_charges) * roomsRequested, hotel.currency_symbol)}</b></div>
+              <div className="flex justify-between gap-3"><span>Accommodation</span><b className="text-right">{selectedOption.name}</b></div>
+              <div className="flex justify-between gap-3"><span>Check-In ({hotel.check_in_time})</span><b className="text-right">{checkInDate}</b></div>
+              <div className="flex justify-between gap-3"><span>Check-Out ({hotel.check_out_time})</span><b className="text-right">{checkOutDate}</b></div>
+              <div className="flex justify-between gap-3"><span>Rooms / Nights</span><b className="text-right">{roomsRequested} &times; {selectedOption.nights} night(s)</b></div>
+              <div className="flex justify-between gap-3"><span>Guests</span><b className="text-right">{adults} Adults, {children} Children</b></div>
+              <div className="flex justify-between gap-3"><span>Room Charges</span><b className="text-right">{formatMoney(Number(selectedOption.estimated_room_charges) * roomsRequested, hotel.currency_symbol)}</b></div>
               {Number(selectedOption.estimated_tax) > 0 && (
-                <div className="flex justify-between"><span>Estimated Tax</span><b>{formatMoney(Number(selectedOption.estimated_tax) * roomsRequested, hotel.currency_symbol)}</b></div>
+                <div className="flex justify-between gap-3"><span>Estimated Tax</span><b className="text-right">{formatMoney(Number(selectedOption.estimated_tax) * roomsRequested, hotel.currency_symbol)}</b></div>
               )}
-              <div className="flex justify-between text-base font-extrabold text-gold-300 pt-2 border-t border-white/15">
+              <div className="flex justify-between gap-3 text-base font-extrabold text-gold-300 pt-2 border-t border-white/15">
                 <span>Total Calculated by Server</span>
-                <span>{formatMoney(Number(selectedOption.estimated_total) * roomsRequested, hotel.currency_symbol)}</span>
+                <span className="text-right">{formatMoney(Number(selectedOption.estimated_total) * roomsRequested, hotel.currency_symbol)}</span>
               </div>
             </div>
             <p className="text-[11px] text-slate-300 flex items-start gap-1.5">
